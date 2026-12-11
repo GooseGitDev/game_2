@@ -25,7 +25,7 @@ templates = Jinja2Templates(directory="templates")
 
 @router.get("/", response_class=HTMLResponse)
 async def get_game(request: Request):
-    response = templates.TemplateResponse(request, "game_1.html")
+    response = templates.TemplateResponse(request, "game_2.html")
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"

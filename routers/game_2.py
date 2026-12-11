@@ -9,7 +9,7 @@ templates = Jinja2Templates(directory="templates")
 @router.get("/", response_class=HTMLResponse)
 async def get_game(request: Request):
     # Pass arguments strictly by position: (request, template_name, context_dict)
-    return templates.TemplateResponse(request, "game_1.html", {})
+    return templates.TemplateResponse(request, "game_2.html", {})
 
 
 @router.websocket("/ws")
