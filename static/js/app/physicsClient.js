@@ -107,6 +107,75 @@ export class PhysicsClient {
 		}
 	}
 
+	// _stepSingleActor(idx, moveX, moveY, yaw, pitch, buttons, dt, speedMult = 1.0) {
+	// 	let f = this.entities.flags[idx];
+	// 	if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_DEAD) !== 0) return;
+
+	// 	const y2 = idx * 2;
+	// 	this.entities.yawPitch[y2] = yaw;
+	// 	this.entities.yawPitch[y2 + 1] = Math.max(-1.52, Math.min(1.52, pitch));
+	// 	this.entities.setYawQuaternion(idx, yaw, true);
+
+	// 	const aid = this.entities.archetypeId[idx];
+	// 	const baseSpeed = this.schema.moveSpeed[aid];
+	// 	const locoFactor = this.entities.computeLocomotionFactor(idx);
+	// 	let speed = baseSpeed * locoFactor * speedMult;
+
+	// 	if ((buttons & CONFIG.BTN_SPRINT) !== 0 && locoFactor > 0.65) {
+	// 		speed *= 1.55;
+	// 	} else if ((buttons & CONFIG.BTN_CROUCH) !== 0) {
+	// 		speed *= 0.50;
+	// 	}
+
+	// 	const mag = Math.hypot(moveX, moveY);
+	// 	const nx = mag > 1.0 ? moveX / mag : moveX;
+	// 	const ny = mag > 1.0 ? moveY / mag : moveY;
+
+	// 	const sinY = Math.sin(yaw);
+	// 	const cosY = Math.cos(yaw);
+	// 	const fwdX = -sinY;
+	// 	const fwdZ = -cosY;
+	// 	const rightX = cosY;
+	// 	const rightZ = -sinY;
+
+	// 	const p3 = idx * 3;
+	// 	let vx = (fwdX * ny + rightX * nx) * speed;
+	// 	let vy = this.entities.vel[p3 + 1];
+	// 	let vz = (fwdZ * ny + rightZ * nx) * speed;
+
+	// 	if ((buttons & CONFIG.BTN_JUMP) !== 0 && (f & CONFIG.FLAG_GROUNDED) !== 0 && locoFactor > 0.35) {
+	// 		vy = 8.4 * Math.max(0.5, locoFactor);
+	// 		f &= ~CONFIG.FLAG_GROUNDED;
+	// 	}
+
+	// 	vy += CONFIG.GRAVITY * dt;
+
+	// 	const nextX = this.entities.pos[p3] + vx * dt;
+	// 	let nextY = this.entities.pos[p3 + 1] + vy * dt;
+	// 	const nextZ = this.entities.pos[p3 + 2] + vz * dt;
+
+	// 	const groundY = this.world.sampleHeightExact(nextX, nextZ);
+	// 	if (groundY >= nextY) {
+	// 		nextY = groundY;
+	// 		vy = 0.0;
+	// 		f |= CONFIG.FLAG_GROUNDED;
+	// 		vx *= 0.82;
+	// 		vz *= 0.82;
+	// 		if (0.01 > Math.abs(vx)) vx = 0.0;
+	// 		if (0.01 > Math.abs(vz)) vz = 0.0;
+	// 	} else {
+	// 		f &= ~CONFIG.FLAG_GROUNDED;
+	// 	}
+
+	// 	this.entities.pos[p3] = nextX;
+	// 	this.entities.pos[p3 + 1] = nextY;
+	// 	this.entities.pos[p3 + 2] = nextZ;
+	// 	this.entities.vel[p3] = vx;
+	// 	this.entities.vel[p3 + 1] = vy;
+	// 	this.entities.vel[p3 + 2] = vz;
+	// 	this.entities.flags[idx] = f;
+	// }
+
 	_stepSingleActor(idx, moveX, moveY, yaw, pitch, buttons, dt, speedMult = 1.0) {
 		let f = this.entities.flags[idx];
 		if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_DEAD) !== 0) return;
@@ -118,13 +187,24 @@ export class PhysicsClient {
 
 		const aid = this.entities.archetypeId[idx];
 		const baseSpeed = this.schema.moveSpeed[aid];
+		const baseHh = this.schema.halfHeight[aid];
 		const locoFactor = this.entities.computeLocomotionFactor(idx);
 		let speed = baseSpeed * locoFactor * speedMult;
 
-		if ((buttons & CONFIG.BTN_SPRINT) !== 0 && locoFactor > 0.65) {
-			speed *= 1.55;
+		if ((buttons & CONFIG.BTN_PRONE) !== 0) {
+			f = (f | CONFIG.FLAG_PRONE) & ~CONFIG.FLAG_CROUCHING;
+			speed *= 0.24;
+			this.entities.bounds[y2 + 1] = baseHh * 0.28;
 		} else if ((buttons & CONFIG.BTN_CROUCH) !== 0) {
+			f = (f | CONFIG.FLAG_CROUCHING) & ~CONFIG.FLAG_PRONE;
 			speed *= 0.50;
+			this.entities.bounds[y2 + 1] = baseHh * 0.65;
+		} else {
+			f &= ~(CONFIG.FLAG_CROUCHING | CONFIG.FLAG_PRONE);
+			this.entities.bounds[y2 + 1] = baseHh;
+			if ((buttons & CONFIG.BTN_SPRINT) !== 0 && locoFactor > 0.65) {
+				speed *= 1.55;
+			}
 		}
 
 		const mag = Math.hypot(moveX, moveY);
@@ -144,8 +224,9 @@ export class PhysicsClient {
 		let vz = (fwdZ * ny + rightZ * nx) * speed;
 
 		if ((buttons & CONFIG.BTN_JUMP) !== 0 && (f & CONFIG.FLAG_GROUNDED) !== 0 && locoFactor > 0.35) {
+			f &= ~(CONFIG.FLAG_CROUCHING | CONFIG.FLAG_PRONE | CONFIG.FLAG_GROUNDED);
+			this.entities.bounds[y2 + 1] = baseHh;
 			vy = 8.4 * Math.max(0.5, locoFactor);
-			f &= ~CONFIG.FLAG_GROUNDED;
 		}
 
 		vy += CONFIG.GRAVITY * dt;
@@ -175,4 +256,6 @@ export class PhysicsClient {
 		this.entities.vel[p3 + 2] = vz;
 		this.entities.flags[idx] = f;
 	}
+
+
 }

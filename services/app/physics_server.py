@@ -31,31 +31,44 @@ class PhysicsServer:
 		pitch: float,
 		buttons: int,
 		seq: int,
-		speed_mult: float = 1.0
+		speed_mult: float = 1.0,
+		head_rel_yaw: float = 0.0
 	) -> None:
-		"""Applies standardized virtual controller state to an entity's velocity and facing."""
+		"""Applies standardized virtual controller state, stance flags, and velocity."""
 		if 0 >= idx or idx >= CFG.MAX_ENTITIES:
 			return
 		flags = int(self.entities.flags[idx])
 		if (flags & CFG.FLAG_ACTIVE) == 0 or (flags & CFG.FLAG_DEAD) != 0:
 			return
 
+		prev_flags = flags
 		self.entities.last_input_seq[idx] = seq
 		self.entities.yaw_pitch[idx, 0] = yaw
 		self.entities.yaw_pitch[idx, 1] = max(-1.52, min(1.52, pitch))
+		self.entities.head_rel_yaw[idx] = max(-2.4, min(2.4, head_rel_yaw))
 		self.entities.set_yaw_quaternion(idx, yaw)
 
 		aid = int(self.entities.archetype_id[idx])
 		base_speed = float(self.schema.move_speed[aid])
+		base_hh = float(self.schema.half_height[aid])
 		loco_factor = self.entities.compute_locomotion_factor(idx)
-		clamped_mult = max(0.5, min(25.0, speed_mult))
+		clamped_mult = max(0.5, min(50.0, speed_mult))
 		speed = base_speed * loco_factor * clamped_mult
 
-
-		if (buttons & CFG.BTN_SPRINT) != 0 and loco_factor > 0.65:
-			speed *= 1.55
+		# Stance resolution (Prone > Crouch > Standing)
+		if (buttons & CFG.BTN_PRONE) != 0:
+			flags = (flags | CFG.FLAG_PRONE) & ~CFG.FLAG_CROUCHING
+			speed *= 0.24
+			self.entities.bounds[idx, 1] = base_hh * 0.28
 		elif (buttons & CFG.BTN_CROUCH) != 0:
+			flags = (flags | CFG.FLAG_CROUCHING) & ~CFG.FLAG_PRONE
 			speed *= 0.50
+			self.entities.bounds[idx, 1] = base_hh * 0.65
+		else:
+			flags &= ~(CFG.FLAG_CROUCHING | CFG.FLAG_PRONE)
+			self.entities.bounds[idx, 1] = base_hh
+			if (buttons & CFG.BTN_SPRINT) != 0 and loco_factor > 0.65:
+				speed *= 1.55
 
 		mag = math.hypot(move_x, move_y)
 		nx = (move_x / mag) if mag > 1.0 else move_x
@@ -75,47 +88,45 @@ class PhysicsServer:
 		self.entities.vel[idx, 2] = vz
 
 		if (buttons & CFG.BTN_JUMP) != 0 and (flags & CFG.FLAG_GROUNDED) != 0 and loco_factor > 0.35:
+			flags &= ~(CFG.FLAG_CROUCHING | CFG.FLAG_PRONE | CFG.FLAG_GROUNDED)
+			self.entities.bounds[idx, 1] = base_hh
 			self.entities.vel[idx, 1] = 8.4 * max(0.5, loco_factor)
-			self.entities.flags[idx] = flags & ~CFG.FLAG_GROUNDED
 
-		self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=False)
+		self.entities.flags[idx] = flags
+		delta_bits = CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL
+		if flags != prev_flags:
+			delta_bits |= CFG.DELTA_FLAGS
+		self.entities.mark_dirty(idx, delta_bits, persist=False)
+
 
 	def step(self, dt: float) -> None:
-		"""Advances kinematics, gravity, ground clamping, and capsule depenetration."""
+		"""Advances gravity, velocity integration, terrain heightmap grounding, and entity separation."""
 		hwm = self.entities.high_water_mark
 		flags_arr = self.entities.flags
 		pos_arr = self.entities.pos
 		vel_arr = self.entities.vel
 		bounds_arr = self.entities.bounds
-
-		self._broadphase_buckets.clear()
+		parent_arr = self.entities.parent_container
 
 		for idx in range(1, hwm):
 			f = int(flags_arr[idx])
-			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_TRANSFORM) == 0:
+			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_PHYSICS) == 0:
 				continue
-
-			wx = float(pos_arr[idx, 0])
-			wz = float(pos_arr[idx, 2])
-			cell = (int(math.floor(wx * 0.25)), int(math.floor(wz * 0.25)))
-			self._broadphase_buckets.setdefault(cell, []).append(idx)
-
-			if (f & CFG.FLAG_PHYSICS) == 0:
+			if int(parent_arr[idx]) != CFG.NULL_ENTITY:
 				continue
 
 			vx = float(vel_arr[idx, 0])
-			vy = float(vel_arr[idx, 1])
+			vy = float(vel_arr[idx, 1]) + CFG.GRAVITY * dt
 			vz = float(vel_arr[idx, 2])
 
-			vy += CFG.GRAVITY * dt
+			next_x = float(pos_arr[idx, 0]) + vx * dt
+			next_y = float(pos_arr[idx, 1]) + vy * dt
+			next_z = float(pos_arr[idx, 2]) + vz * dt
 
-			nx = wx + vx * dt
-			ny = float(pos_arr[idx, 1]) + vy * dt
-			nz = wz + vz * dt
-
-			ground_y = self.world.sample_height_exact(nx, nz)
-			if ground_y >= ny:
-				ny = ground_y
+			was_grounded = (f & CFG.FLAG_GROUNDED) != 0
+			ground_y = self.world.sample_height_exact(next_x, next_z)
+			if ground_y >= next_y:
+				next_y = ground_y
 				vy = 0.0
 				f |= CFG.FLAG_GROUNDED
 				vx *= 0.82
@@ -127,24 +138,57 @@ class PhysicsServer:
 			else:
 				f &= ~CFG.FLAG_GROUNDED
 
-			moved = (
-				abs(nx - wx) > 1e-5
-				or abs(ny - float(pos_arr[idx, 1])) > 1e-5
-				or abs(nz - wz) > 1e-5
-			)
-
-			pos_arr[idx, 0] = nx
-			pos_arr[idx, 1] = ny
-			pos_arr[idx, 2] = nz
+			pos_arr[idx, 0] = next_x
+			pos_arr[idx, 1] = next_y
+			pos_arr[idx, 2] = next_z
 			vel_arr[idx, 0] = vx
 			vel_arr[idx, 1] = vy
 			vel_arr[idx, 2] = vz
+
+			is_grounded = (f & CFG.FLAG_GROUNDED) != 0
 			flags_arr[idx] = f
+			dirty_bits = CFG.DELTA_POS | CFG.DELTA_VEL
+			if was_grounded != is_grounded:
+				dirty_bits |= CFG.DELTA_FLAGS
+			self.entities.mark_dirty(idx, dirty_bits, persist=False)
 
-			if moved:
-				self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_VEL, persist=True)
+		# Soft horizontal capsule-vs-capsule separation for active actors
+		for i in range(1, hwm):
+			fi = int(flags_arr[i])
+			if (fi & CFG.FLAG_ACTIVE) == 0 or (fi & CFG.FLAG_PHYSICS) == 0 or (fi & CFG.FLAG_DEAD) != 0:
+				continue
+			if int(parent_arr[i]) != CFG.NULL_ENTITY:
+				continue
+			ri = float(bounds_arr[i, 0])
 
-		self._resolve_capsule_collisions(bounds_arr, pos_arr, flags_arr)
+			for j in range(i + 1, hwm):
+				fj = int(flags_arr[j])
+				if (fj & CFG.FLAG_ACTIVE) == 0 or (fj & CFG.FLAG_PHYSICS) == 0 or (fj & CFG.FLAG_DEAD) != 0:
+					continue
+				if int(parent_arr[j]) != CFG.NULL_ENTITY:
+					continue
+				rj = float(bounds_arr[j, 0])
+
+				dx = float(pos_arr[j, 0]) - float(pos_arr[i, 0])
+				dz = float(pos_arr[j, 2]) - float(pos_arr[i, 2])
+				min_dist = ri + rj
+				dist_sq = dx * dx + dz * dz
+				if dist_sq >= min_dist * min_dist or 0.000001 >= dist_sq:
+					continue
+
+				dist = math.sqrt(dist_sq)
+				overlap = (min_dist - dist) * 0.5
+				nx = dx / dist
+				nz = dz / dist
+
+				pos_arr[i, 0] -= nx * overlap
+				pos_arr[i, 2] -= nz * overlap
+				pos_arr[j, 0] += nx * overlap
+				pos_arr[j, 2] += nz * overlap
+				self.entities.mark_dirty(i, CFG.DELTA_POS, persist=False)
+				self.entities.mark_dirty(j, CFG.DELTA_POS, persist=False)
+
+
 
 	def _resolve_capsule_collisions(self, bounds_arr, pos_arr, flags_arr) -> None:
 		"""Soft horizontal capsule-vs-capsule depenetration across neighboring 4m spatial buckets."""

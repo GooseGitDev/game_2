@@ -12,6 +12,7 @@ import { WorldClient } from './worldClient.js';
 import { PhysicsClient } from './physicsClient.js';
 import { RenderClient } from './renderClient.js';
 import { InputClient } from './inputClient.js';
+import { InventoryClient } from './inventoryClient.js';
 import { NetworkClient } from './networkClient.js';
 import { DebugClient } from './debugClient.js';
 
@@ -40,6 +41,7 @@ export class GameClient {
 		this.render.world = this.world;
 
 		this.physics = new PhysicsClient(this.schema, this.entities, this.world);
+        this.inventory = new InventoryClient(document.getElementById('hud-layer'), this);
 		this.input = new InputClient(this.canvas, mobileMount);
 		this.network = new NetworkClient(this.entities, this.world, this.physics);
 
@@ -135,6 +137,9 @@ export class GameClient {
 		if (this.debug) {
 			this.debug.update(rawDt);
 		}
+
+        if (this.inventory) this.inventory.update();
+        
 		this.render.render();
 	}
 

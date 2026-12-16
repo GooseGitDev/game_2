@@ -47,6 +47,11 @@ export class EntityStore {
 		this.limbFlags = new Uint8Array(n * limbs);
 		this.equippedEntity = new Uint32Array(n * limbs);
 
+		this.headRelYaw = new Float32Array(CONFIG.MAX_ENTITIES);
+
+
+
+
 		// Intrusive Entity-to-Entity Container Graph
 		this.parentContainer = new Uint32Array(n);
 		this.containerHead = new Uint32Array(n);
@@ -88,26 +93,32 @@ export class EntityStore {
 
 	spawnWithHandle(serverHandle, archetypeId, x = 0, y = 0, z = 0, yaw = 0, factionId = 0, extraFlags = 0) {
 		const h = serverHandle >>> 0;
+		const aid = (archetypeId >= 0 && this.schema.archetypeCount > archetypeId) ? archetypeId : 0;
 		const existingIdx = this.resolveIndex(h);
 		if (existingIdx !== 0) {
+			this.archetypeId[existingIdx] = aid;
 			return existingIdx;
 		}
-		if (this._freeTop <= 0) return 0;
 
-		this._freeTop -= 1;
-		const idx = this._freeStack[this._freeTop];
+		const idx = h & CONFIG.ENTITY_INDEX_MASK;
+		if (0 >= idx || idx >= CONFIG.MAX_ENTITIES) {
+			return 0;
+		}
+
+		if ((this.flags[idx] & CONFIG.FLAG_ACTIVE) === 0) {
+			this.activeCount += 1;
+		}
 		if (idx >= this.highWaterMark) {
 			this.highWaterMark = idx + 1;
 		}
 
-		this.activeCount += 1;
 		this.generation[idx] = (h >>> CONFIG.ENTITY_GEN_SHIFT) & 0xFFFF;
 		this.handleToIndex.set(h, idx);
 
-		const aid = (archetypeId >= 0 && archetypeId < this.schema.archetypeCount) ? archetypeId : 0;
 		this.flags[idx] = (this.schema.defaultFlags[aid] | CONFIG.FLAG_ACTIVE | extraFlags) >>> 0;
 		this.archetypeId[idx] = aid;
 		this.factionId[idx] = factionId;
+
 
 		const p3 = idx * 3;
 		this.pos[p3] = x;
@@ -128,6 +139,8 @@ export class EntityStore {
 		const p2 = idx * 2;
 		this.yawPitch[p2] = yaw;
 		this.yawPitch[p2 + 1] = 0.0;
+		this.headRelYaw[idx] = 0.0;
+
 		this.setYawQuaternion(idx, yaw, true);
 
 		this.bounds[p2] = this.schema.radius[aid];

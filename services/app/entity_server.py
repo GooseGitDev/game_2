@@ -33,6 +33,9 @@ class EntityStore:
 		self.rot = np.zeros((n, 4), dtype=np.float32)
 		self.rot[:, 3] = 1.0  # Identity quaternion (0, 0, 0, 1)
 		self.yaw_pitch = np.zeros((n, 2), dtype=np.float32)
+		self.head_rel_yaw = np.zeros(CFG.MAX_ENTITIES, dtype=np.float32)
+
+
 		self.bounds = np.zeros((n, 2), dtype=np.float32)  # [radius, halfHeight]
 
 		# Anatomical Socket / Limb Arrays (stride = 16)
@@ -391,6 +394,50 @@ class EntityStore:
 		self.mark_dirty(a_idx, CFG.DELTA_EQUIP, persist=True)
 		self.mark_dirty(i_idx, CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=True)
 		return True
+
+
+	def unequip_item(self, actor_handle: int, socket_idx: int) -> bool:
+		a_idx = self.resolve_index(actor_handle)
+		if a_idx == 0 or 0 > socket_idx or socket_idx >= CFG.MAX_LIMBS_PER_ARCHETYPE:
+			return False
+		item_h = int(self.equipped_entity[a_idx, socket_idx])
+		if item_h == CFG.NULL_ENTITY:
+			return False
+		if not self.insert_into_container(actor_handle, item_h):
+			return False
+		self.equipped_entity[a_idx, socket_idx] = CFG.NULL_ENTITY
+		self.mark_dirty(a_idx, CFG.DELTA_LIMBS | CFG.DELTA_CONTAINER, persist=True)
+		return True
+
+	def drop_item(self, actor_handle: int, item_handle: int, drop_x: float, drop_y: float, drop_z: float) -> bool:
+		a_idx = self.resolve_index(actor_handle)
+		i_idx = self.resolve_index(item_handle)
+		if a_idx == 0 or i_idx == 0:
+			return False
+
+		removed = False
+		if int(self.parent_container[i_idx]) == actor_handle:
+			removed = self.remove_from_container(item_handle)
+		else:
+			for s in range(CFG.MAX_LIMBS_PER_ARCHETYPE):
+				if int(self.equipped_entity[a_idx, s]) == item_handle:
+					self.equipped_entity[a_idx, s] = CFG.NULL_ENTITY
+					self.mark_dirty(a_idx, CFG.DELTA_LIMBS, persist=True)
+					removed = True
+					break
+
+		if not removed:
+			return False
+
+		self.parent_container[i_idx] = CFG.NULL_ENTITY
+		self.pos[i_idx, 0] = drop_x
+		self.pos[i_idx, 1] = drop_y
+		self.pos[i_idx, 2] = drop_z
+		self.flags[i_idx] = (int(self.flags[i_idx]) | CFG.FLAG_RENDERABLE | CFG.FLAG_TRANSFORM) & 0xFFFFFFFF
+
+		self.mark_dirty(i_idx, CFG.DELTA_POS | CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=True)
+		return True
+
 
 	def unequip_socket(self, actor_handle: int, socket_idx: int, drop_to_world: bool = False) -> bool:
 		a_idx = self.resolve_index(actor_handle)

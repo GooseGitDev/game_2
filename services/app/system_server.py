@@ -4,7 +4,7 @@ Authoritative systemic simulation:
 - Global deterministic worldTick clock & day/night phase
 - Fixed-size stimulus ring buffer (sound, sight, stealth)
 - 2D faction hostility matrix queries
-- Melee/combat raycast resolution with localized limb trauma & bleeding ticks
+- Melee/combat raycast resolution with localized limb trauma, swing/hit flags & bleeding ticks
 - Systemic NPC daily schedules & AI perception/pursuit loop
 """
 
@@ -22,7 +22,6 @@ STIMULUS_RING_SIZE: int = 256
 STIM_SOUND: int = 1
 STIM_COMBAT: int = 2
 
-
 class SystemServer:
 	"""Runs systemic world simulation rules over flat DOD SoA buffers."""
 
@@ -39,7 +38,7 @@ class SystemServer:
 		self.physics = physics
 
 		self.world_tick: int = 0
-		self.day_fraction: float = 0.25  # Start at morning (0.0 = midnight, 0.5 = noon)
+		self.day_fraction: float = 0.25
 
 		# Fixed Stimulus Ring Buffer (DOD flat arrays)
 		self.stim_type = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint8)
@@ -49,8 +48,10 @@ class SystemServer:
 		self.stim_tick = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint32)
 		self._stim_cursor: int = 0
 
-		# Per-entity action cooldowns (ticks remaining)
+		# Per-entity action cooldowns & animation state timers
 		self.attack_cooldown = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint16)
+		self.swing_timer = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint8)
+		self.hit_react_timer = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint8)
 		self.ai_target = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint32)
 		self.ai_home_pos = np.zeros((CFG.MAX_ENTITIES, 3), dtype=np.float64)
 
@@ -77,13 +78,13 @@ class SystemServer:
 		if fac_a == fac_b:
 			return 100
 		fc = self.schema.faction_count
-		if 0 <= fac_a < fc and 0 <= fac_b < fc:
+		if fac_a >= 0 and fc > fac_a and fac_b >= 0 and fc > fac_b:
 			return int(self.schema.faction_relations[fac_a, fac_b])
 		return 0
 
 	def perform_primary_attack(self, attacker_idx: int) -> Optional[int]:
 		"""Executes a forward melee/tool strike from attacker_idx, returning hit EntityHandle or None."""
-		if attacker_idx <= 0 or attacker_idx >= CFG.MAX_ENTITIES:
+		if 0 >= attacker_idx or attacker_idx >= CFG.MAX_ENTITIES:
 			return None
 		if self.attack_cooldown[attacker_idx] > 0:
 			return None
@@ -92,10 +93,13 @@ class SystemServer:
 		if (flags & CFG.FLAG_ACTIVE) == 0 or (flags & CFG.FLAG_DEAD) != 0:
 			return None
 
-		self.attack_cooldown[attacker_idx] = 10  # 0.5s at 20Hz
+		self.attack_cooldown[attacker_idx] = 10
+		self.swing_timer[attacker_idx] = 8
+		self.entities.flags[attacker_idx] = int(self.entities.flags[attacker_idx]) | CFG.FLAG_SWINGING
+		self.entities.mark_dirty(attacker_idx, CFG.DELTA_FLAGS, persist=False)
+
 		attacker_handle = self.entities.make_handle(attacker_idx)
 
-		# Determine equipped weapon damage
 		base_dmg = 12.0
 		aid = int(self.entities.archetype_id[attacker_idx])
 		scount = int(self.schema.socket_count[aid])
@@ -131,6 +135,10 @@ class SystemServer:
 			return None
 
 		_, killed = self.entities.apply_limb_damage(target_handle, hit_socket, base_dmg)
+		self.hit_react_timer[t_idx] = 6
+		self.entities.flags[t_idx] = int(self.entities.flags[t_idx]) | CFG.FLAG_HIT_REACT
+		self.entities.mark_dirty(t_idx, CFG.DELTA_FLAGS, persist=False)
+
 		if (int(self.entities.flags[t_idx]) & CFG.FLAG_AI_AGENT) != 0 and not killed:
 			self.ai_target[t_idx] = attacker_handle
 
@@ -145,15 +153,25 @@ class SystemServer:
 			if self.attack_cooldown[idx] > 0:
 				self.attack_cooldown[idx] -= 1
 
+			if self.swing_timer[idx] > 0:
+				self.swing_timer[idx] -= 1
+				if self.swing_timer[idx] == 0:
+					self.entities.flags[idx] = int(self.entities.flags[idx]) & ~CFG.FLAG_SWINGING
+					self.entities.mark_dirty(idx, CFG.DELTA_FLAGS, persist=False)
+
+			if self.hit_react_timer[idx] > 0:
+				self.hit_react_timer[idx] -= 1
+				if self.hit_react_timer[idx] == 0:
+					self.entities.flags[idx] = int(self.entities.flags[idx]) & ~CFG.FLAG_HIT_REACT
+					self.entities.mark_dirty(idx, CFG.DELTA_FLAGS, persist=False)
+
 			f = int(self.entities.flags[idx])
 			if (f & CFG.FLAG_ACTIVE) == 0:
 				continue
 
-			# Bleeding damage tick every 1 second (20 ticks)
 			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0 and (self.world_tick % 20) == 0:
 				self._step_bleeding(idx)
 
-			# Systemic AI & daily schedule evaluation every 4 ticks
 			if (f & CFG.FLAG_AI_AGENT) != 0 and (f & CFG.FLAG_DEAD) == 0 and ((self.world_tick + idx) % 4) == 0:
 				self._step_ai_agent(idx)
 
@@ -174,7 +192,6 @@ class SystemServer:
 		az = float(self.entities.pos[idx, 2])
 		my_fac = int(self.entities.faction_id[idx])
 
-		# Initialize home anchor if unset
 		if self.ai_home_pos[idx, 0] == 0.0 and self.ai_home_pos[idx, 2] == 0.0:
 			self.ai_home_pos[idx, 0] = ax
 			self.ai_home_pos[idx, 1] = ay
@@ -183,7 +200,6 @@ class SystemServer:
 		target_h = int(self.ai_target[idx])
 		t_idx = self.entities.resolve_index(target_h) if target_h != CFG.NULL_ENTITY else 0
 
-		# Drop dead or distant targets (> 42m)
 		if t_idx != 0:
 			if (int(self.entities.flags[t_idx]) & CFG.FLAG_DEAD) != 0:
 				t_idx = 0
@@ -194,7 +210,6 @@ class SystemServer:
 					t_idx = 0
 					self.ai_target[idx] = CFG.NULL_ENTITY
 
-		# Scan stimuli & nearby hostile actors if no active target
 		if t_idx == 0:
 			best_dist = 22.0
 			for other in range(1, self.entities.high_water_mark):
@@ -207,7 +222,7 @@ class SystemServer:
 				if rel > -25:
 					continue
 				odist = math.hypot(float(self.entities.pos[other, 0]) - ax, float(self.entities.pos[other, 2]) - az)
-				if odist < best_dist:
+				if best_dist > odist:
 					best_dist = odist
 					t_idx = other
 					self.ai_target[idx] = self.entities.make_handle(other)
@@ -226,7 +241,6 @@ class SystemServer:
 				self.physics.apply_actor_input(idx, 0.0, 0.0, yaw, 0.0, CFG.BTN_PRIMARY, 0)
 				self.perform_primary_attack(idx)
 		else:
-			# Daily schedule patrol around home anchor
 			angle = (self.day_fraction * math.tau * 4.0) + float(idx)
 			goal_x = float(self.ai_home_pos[idx, 0]) + math.cos(angle) * 8.0
 			goal_z = float(self.ai_home_pos[idx, 2]) + math.sin(angle) * 8.0

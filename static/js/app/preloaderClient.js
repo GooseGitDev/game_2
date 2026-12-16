@@ -1,7 +1,7 @@
 /**
  * preloaderClient.js
  * Sorts, tags, and asynchronously preloads procedural math-art geometries,
- * DataTextures, batched materials, and optional .gltf models defined in SchemaRegistry.
+ * tapered anatomical meshes with joint caps, DataTextures, and optional .gltf models.
  */
 
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ export class PreloaderClient {
 		const manifest = this._buildSortedManifest();
 		const total = manifest.length || 1;
 
-		for (let i = 0; i < manifest.length; i++) {
+		for (let i = 0; i !== manifest.length; i++) {
 			const item = manifest[i];
 			await this._loadManifestItem(item);
 			if (onProgress) {
@@ -34,12 +34,20 @@ export class PreloaderClient {
 	_buildSortedManifest() {
 		const items = [];
 
-		// Priority 0: Shared procedural surface textures
 		items.push({ priority: 0, type: 'texture', key: 'tex_noise_grain', tags: ['procedural', 'surface'] });
 		items.push({ priority: 0, type: 'texture', key: 'tex_bark_stripes', tags: ['procedural', 'flora'] });
 
-		// Priority 1: Core shared math-art geometries & materials
+		// Tapered anatomical & joint-capped geometries
 		items.push({ priority: 1, type: 'geom', key: 'geom_limb_box', tags: ['procedural', 'anatomy'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_taper_limb', tags: ['procedural', 'anatomy'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_torso_chest', tags: ['procedural', 'anatomy'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_torso_chest_f', tags: ['procedural', 'anatomy'] });
+
+		items.push({ priority: 1, type: 'geom', key: 'geom_torso_pelvis', tags: ['procedural', 'anatomy'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_cranium', tags: ['procedural', 'anatomy'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_foot_wedge', tags: ['procedural', 'anatomy'] });
+
+		// Flora, mineral & equipment geometries
 		items.push({ priority: 1, type: 'geom', key: 'geom_tree_conifer', tags: ['procedural', 'flora', 'instanced'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_boulder_ore', tags: ['procedural', 'mineral', 'instanced'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_sword', tags: ['procedural', 'item', 'weapon'] });
@@ -47,8 +55,7 @@ export class PreloaderClient {
 		items.push({ priority: 1, type: 'geom', key: 'geom_backpack', tags: ['procedural', 'item', 'container'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_chest', tags: ['procedural', 'container'] });
 
-		// Priority 2: Archetype materials & optional external .gltf models
-		for (let aid = 1; aid < this.schema.archetypeCount; aid++) {
+		for (let aid = 1; aid !== this.schema.archetypeCount; aid++) {
 			const meta = this.schema.idToMeta[aid];
 			if (!meta) continue;
 			const vis = meta.visual || {};
@@ -89,10 +96,10 @@ export class PreloaderClient {
 			const grain = this.textures.get('tex_noise_grain');
 			const mat = new THREE.MeshStandardMaterial({
 				color: new THREE.Color(item.color),
-				roughness: 0.85,
-				metalness: 0.12,
+				roughness: 0.78,
+				metalness: 0.10,
 				map: grain || null,
-				flatShading: true
+				flatShading: false
 			});
 			this.materials.set(item.key, mat);
 		} else if (item.type === 'gltf') {
@@ -110,12 +117,12 @@ export class PreloaderClient {
 		const data = new Uint8Array(size * size * 4);
 		let state = key === 'tex_bark_stripes' ? 0x9E3779B1 : 0x5A172D4B;
 
-		for (let y = 0; y < size; y++) {
-			for (let x = 0; x < size; x++) {
+		for (let y = 0; y !== size; y++) {
+			for (let x = 0; x !== size; x++) {
 				state = (Math.imul(state ^ (state >>> 15), 0x85EBCA6B) + 0x6D2B79F5) >>> 0;
-				const n = (state >>> 24) & 0x3F;
+				const n = (state >>> 24) & 0x2F;
 				const stripe = key === 'tex_bark_stripes' ? ((x % 6 === 0) ? -24 : 10) : 0;
-				const shade = Math.max(165, Math.min(255, 210 + (n - 32) + stripe));
+				const shade = Math.max(175, Math.min(255, 218 + (n - 24) + stripe));
 				const idx = (y * size + x) * 4;
 				data[idx] = shade;
 				data[idx + 1] = shade;
@@ -127,7 +134,7 @@ export class PreloaderClient {
 		const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
 		tex.wrapS = THREE.RepeatWrapping;
 		tex.wrapT = THREE.RepeatWrapping;
-		tex.magFilter = THREE.NearestFilter;
+		tex.magFilter = THREE.LinearFilter;
 		tex.minFilter = THREE.LinearMipmapLinearFilter;
 		tex.generateMipmaps = true;
 		tex.needsUpdate = true;
@@ -138,8 +145,56 @@ export class PreloaderClient {
 		if (key === 'geom_limb_box') {
 			return new THREE.BoxGeometry(1, 1, 1);
 		}
+		if (key === 'geom_taper_limb') {
+			// Unit-length (0 down to -1.0) tapered limb with low-profile rounded joint cap (no knee/hip spikes)
+			const shaft = new THREE.CylinderGeometry(0.48, 0.36, 0.96, 12);
+			shaft.translate(0, -0.50, 0);
+			const topCap = new THREE.SphereGeometry(0.48, 12, 8);
+			topCap.scale(1.0, 0.26, 1.0);
+			topCap.translate(0, -0.02, 0);
+			const botCap = new THREE.SphereGeometry(0.36, 12, 8);
+			botCap.scale(1.0, 0.26, 1.0);
+			botCap.translate(0, -0.98, 0);
+			return this._mergeSimpleGeometries([shaft, topCap, botCap]);
+		}
+		if (key === 'geom_torso_chest') {
+			const geo = new THREE.CylinderGeometry(0.52, 0.40, 1.0, 12);
+			geo.rotateY(Math.PI * 0.25);
+			return geo;
+		}
+		if (key === 'geom_torso_chest_f') {
+			const ribcage = new THREE.CylinderGeometry(0.49, 0.37, 1.0, 12);
+			ribcage.rotateY(Math.PI * 0.25);
+			const bustL = new THREE.SphereGeometry(0.24, 12, 10);
+			bustL.scale(0.95, 0.92, 1.05);
+			bustL.translate(-0.20, 0.08, -0.32);
+			const bustR = new THREE.SphereGeometry(0.24, 12, 10);
+			bustR.scale(0.95, 0.92, 1.05);
+			bustR.translate(0.20, 0.08, -0.32);
+			return this._mergeSimpleGeometries([ribcage, bustL, bustR]);
+		}
+
+
+
+		if (key === 'geom_torso_pelvis') {
+			const geo = new THREE.CylinderGeometry(0.44, 0.46, 1.0, 10);
+			geo.rotateY(Math.PI * 0.25);
+			return geo;
+		}
+		if (key === 'geom_cranium') {
+			const skull = new THREE.SphereGeometry(0.50, 12, 10);
+			skull.scale(0.92, 1.08, 1.0);
+			return skull;
+		}
+
+		if (key === 'geom_foot_wedge') {
+			const heel = new THREE.BoxGeometry(0.95, 0.90, 0.55);
+			heel.translate(0, 0, 0.20);
+			const forefoot = new THREE.BoxGeometry(0.90, 0.62, 0.55);
+			forefoot.translate(0, -0.14, -0.24);
+			return this._mergeSimpleGeometries([heel, forefoot]);
+		}
 		if (key === 'geom_tree_conifer') {
-			// Merged trunk + 2 tiered low-poly conifer cones
 			const trunk = new THREE.CylinderGeometry(0.16, 0.28, 2.2, 6);
 			trunk.translate(0, 1.1, 0);
 			const tier1 = new THREE.ConeGeometry(1.55, 3.2, 7);
@@ -151,7 +206,7 @@ export class PreloaderClient {
 		if (key === 'geom_boulder_ore') {
 			const geo = new THREE.DodecahedronGeometry(0.85, 0);
 			const pos = geo.attributes.position;
-			for (let i = 0; i < pos.count; i++) {
+			for (let i = 0; i !== pos.count; i++) {
 				const vx = pos.getX(i);
 				const vy = pos.getY(i);
 				const vz = pos.getZ(i);
@@ -162,22 +217,26 @@ export class PreloaderClient {
 			return geo;
 		}
 		if (key === 'geom_sword') {
-			const hilt = new THREE.BoxGeometry(0.24, 0.05, 0.05);
-			hilt.translate(0, 0.14, 0);
-			const grip = new THREE.CylinderGeometry(0.025, 0.025, 0.16, 6);
-			grip.translate(0, 0.06, 0);
-			const blade = new THREE.BoxGeometry(0.06, 0.88, 0.018);
-			blade.translate(0, 0.58, 0);
+			const hilt = new THREE.BoxGeometry(0.22, 0.035, 0.035);
+			hilt.translate(0, -0.09, -0.12);
+			const grip = new THREE.CylinderGeometry(0.02, 0.02, 0.15, 6);
+			grip.rotateX(Math.PI * 0.5);
+			grip.translate(0, -0.09, -0.04);
+			const blade = new THREE.BoxGeometry(0.05, 0.014, 0.85);
+			blade.translate(0, -0.09, -0.55);
 			return this._mergeSimpleGeometries([grip, hilt, blade]);
 		}
 		if (key === 'geom_cuirass') {
-			const chest = new THREE.BoxGeometry(0.38, 0.44, 0.26);
-			return chest;
+			const armor = new THREE.CylinderGeometry(0.205, 0.16, 0.28, 12);
+			armor.rotateY(Math.PI * 0.25);
+			return armor;
 		}
 		if (key === 'geom_backpack') {
-			const pack = new THREE.BoxGeometry(0.30, 0.38, 0.18);
+			const pack = new THREE.BoxGeometry(0.28, 0.34, 0.16);
+			pack.translate(0, 0.0, 0.08);
 			return pack;
 		}
+
 		if (key === 'geom_chest') {
 			const box = new THREE.BoxGeometry(0.95, 0.65, 0.60);
 			box.translate(0, 0.325, 0);

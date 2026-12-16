@@ -28,7 +28,7 @@ export const CONFIG = Object.freeze({
 	ENTITY_INDEX_MASK: 0x0000FFFF,
 	ENTITY_GEN_SHIFT: 16,
 
-	MAX_LIMBS_PER_ARCHETYPE: 16,
+	MAX_LIMBS_PER_ARCHETYPE: 24,
 	INVALID_LIMB_INDEX: 255,
 
 	// --- 32-Bit Entity Component & State Bitmasks ---
@@ -47,6 +47,12 @@ export const CONFIG = Object.freeze({
 	FLAG_DIRTY_NET: 0x00000800,
 	FLAG_DIRTY_DB: 0x00001000,
 	FLAG_DEAD: 0x00002000,
+	FLAG_CROUCHING: 1 << 20,
+	FLAG_PRONE: 1 << 21,
+	FLAG_SWINGING: 1 << 22,
+	FLAG_HIT_REACT: 1 << 23,
+
+
 	FLAG_GROUNDED: 0x00004000,
 
 	// --- Per-Limb Status Flags (uint8) ---
@@ -74,6 +80,8 @@ export const CONFIG = Object.freeze({
 	BTN_DPAD_RIGHT: 0x0800,
 	BTN_START: 0x1000,
 	BTN_SELECT: 0x2000,
+    BTN_PRONE: 1 << 14,
+
 
 	// --- Binary WebSocket Protocol OpCodes (uint8) ---
 	OP_C_AUTH: 0x01,
@@ -81,6 +89,7 @@ export const CONFIG = Object.freeze({
 	OP_C_INTERACT: 0x03,
 	OP_C_CONTAINER_OP: 0x04,
 	OP_C_PING: 0x05,
+    OP_C_INVENTORY_ACTION: 0x05,
 
 	OP_S_WELCOME: 0x81,
 	OP_S_SNAPSHOT_DELTA: 0x82,

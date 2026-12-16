@@ -26,7 +26,7 @@ NULL_ENTITY: int = 0
 ENTITY_INDEX_MASK: int = 0x0000FFFF
 ENTITY_GEN_SHIFT: int = 16
 
-MAX_LIMBS_PER_ARCHETYPE: int = 16
+MAX_LIMBS_PER_ARCHETYPE: int = 24
 INVALID_LIMB_INDEX: int = 255
 
 # --- 32-Bit Entity Component & State Bitmasks ---
@@ -45,6 +45,12 @@ FLAG_PROMOTED: int = 0x00000400
 FLAG_DIRTY_NET: int = 0x00000800
 FLAG_DIRTY_DB: int = 0x00001000
 FLAG_DEAD: int = 0x00002000
+FLAG_CROUCHING: int = 1 << 20
+FLAG_PRONE: int = 1 << 21
+FLAG_SWINGING: int = 1 << 22
+FLAG_HIT_REACT: int = 1 << 23
+
+
 FLAG_GROUNDED: int = 0x00004000
 
 # --- Per-Limb Status Flags (uint8) ---
@@ -72,6 +78,7 @@ BTN_DPAD_LEFT: int = 0x0400
 BTN_DPAD_RIGHT: int = 0x0800
 BTN_START: int = 0x1000       # Menu / Esc
 BTN_SELECT: int = 0x2000      # Map / Debug / M
+BTN_PRONE: int = 1 << 14
 
 # --- Binary WebSocket Protocol OpCodes (uint8) ---
 # Client -> Server (0x01 - 0x7F)
@@ -80,6 +87,7 @@ OP_C_INPUT: int = 0x02
 OP_C_INTERACT: int = 0x03
 OP_C_CONTAINER_OP: int = 0x04
 OP_C_PING: int = 0x05
+OP_C_INVENTORY_ACTION: int = 0x05
 
 # Server -> Client (0x80 - 0xFF)
 OP_S_WELCOME: int = 0x81

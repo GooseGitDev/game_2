@@ -1,7 +1,7 @@
 /**
  * inputClient.js
  * Unified PC (PointerLock + Keyboard + Mouse) and Mobile/Mouse Virtual Gamepad input module.
- * Supports DayZ-style Free-Look (Alt/V) and detached Free-Cam flying.
+ * Implements clean DayZ-style single-key bindings with short/long press stance control.
  */
 
 import { CONFIG } from './configClient.js';
@@ -9,13 +9,8 @@ import { CONFIG } from './configClient.js';
 const KEY_TO_BTN = Object.freeze({
 	Space: CONFIG.BTN_JUMP,
 	KeyE: CONFIG.BTN_INTERACT,
-	KeyC: CONFIG.BTN_CROUCH,
-	ControlLeft: CONFIG.BTN_CROUCH,
 	Tab: CONFIG.BTN_INVENTORY,
-	KeyI: CONFIG.BTN_INVENTORY,
 	ShiftLeft: CONFIG.BTN_SPRINT,
-	ShiftRight: CONFIG.BTN_SPRINT,
-	KeyF: CONFIG.BTN_BLOCK,
 	ArrowUp: CONFIG.BTN_DPAD_UP,
 	ArrowDown: CONFIG.BTN_DPAD_DOWN,
 	ArrowLeft: CONFIG.BTN_DPAD_LEFT,
@@ -34,6 +29,11 @@ export class InputClient {
 		this.lookYaw = 0.0;
 		this.pitch = 0.0;
 		this.isFreeLooking = false;
+
+		// DayZ Stance State: 'stand' | 'crouch' | 'prone'
+		this.stance = 'stand';
+		this._cPressTime = 0;
+		this._cHandledLong = false;
 
 		this.mouseSensitivity = 0.0022;
 		this.stickLookSensitivity = 2.4;
@@ -77,7 +77,6 @@ export class InputClient {
 				if (!this.isFreeLooking) {
 					this.bodyYaw = this.lookYaw;
 				} else {
-					// Clamp DayZ free-look neck turn to +-135 degrees relative to body
 					const diff = this.lookYaw - this.bodyYaw;
 					const maxTurn = 2.35;
 					if (diff > maxTurn) this.lookYaw = this.bodyYaw + maxTurn;
@@ -91,29 +90,65 @@ export class InputClient {
 		window.addEventListener('mousedown', (e) => {
 			if (document.pointerLockElement !== this.canvas) return;
 			if (e.button === 0) this._mouseButtons |= CONFIG.BTN_PRIMARY;
-			if (e.button === 2) this._mouseButtons |= CONFIG.BTN_SECONDARY;
+			if (e.button === 2) this._mouseButtons |= CONFIG.BTN_BLOCK;
 		});
 
 		window.addEventListener('mouseup', (e) => {
 			if (e.button === 0) this._mouseButtons &= ~CONFIG.BTN_PRIMARY;
-			if (e.button === 2) this._mouseButtons &= ~CONFIG.BTN_SECONDARY;
+			if (e.button === 2) this._mouseButtons &= ~CONFIG.BTN_BLOCK;
 		});
 
 		window.addEventListener('keydown', (e) => {
-			if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code)) {
+			if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft'].includes(e.code)) {
 				e.preventDefault();
 			}
+			if (e.repeat) return;
+
 			this._keysDown.add(e.code);
-			if (e.code === 'AltLeft' || e.code === 'KeyV') {
+
+			// DayZ Free-Look: Left Alt
+			if (e.code === 'AltLeft') {
 				this.isFreeLooking = true;
+			}
+
+			// DayZ Stance: C (short tap = crouch toggle, long hold >= 300ms = prone)
+			if (e.code === 'KeyC') {
+				this._cPressTime = performance.now();
+				this._cHandledLong = false;
+			}
+
+			// Direct Prone toggle: Z
+			if (e.code === 'KeyZ') {
+				this.stance = this.stance === 'prone' ? 'stand' : 'prone';
+			}
+
+			// Jump / Stand up: Space
+			if (e.code === 'Space') {
+				if (this.stance !== 'stand') {
+					this.stance = 'stand';
+				}
+			}
+
+			// Sprint automatically stands you up from crouch/prone
+			if (e.code === 'ShiftLeft' && this.stance !== 'stand') {
+				this.stance = 'stand';
 			}
 		}, { passive: false });
 
 		window.addEventListener('keyup', (e) => {
 			this._keysDown.delete(e.code);
-			if (e.code === 'AltLeft' || e.code === 'KeyV') {
+
+			if (e.code === 'AltLeft') {
 				this.isFreeLooking = false;
 				this.lookYaw = this.bodyYaw;
+			}
+
+			if (e.code === 'KeyC') {
+				if (!this._cHandledLong && this._cPressTime > 0) {
+					this.stance = this.stance === 'crouch' ? 'stand' : 'crouch';
+				}
+				this._cPressTime = 0;
+				this._cHandledLong = false;
 			}
 		});
 
@@ -123,6 +158,7 @@ export class InputClient {
 			this._touchButtons = 0;
 			this.isFreeLooking = false;
 			this.lookYaw = this.bodyYaw;
+			this._cPressTime = 0;
 		});
 	}
 
@@ -139,7 +175,7 @@ export class InputClient {
 		const root = document.createElement('div');
 		root.style.cssText = 'position:fixed;inset:0;pointer-events:none;font-family:monospace;';
 
-		const makeBtn = (label, btnMask, cssText) => {
+		const makeBtn = (label, btnMask, cssText, onTap = null) => {
 			const el = document.createElement('div');
 			el.textContent = label;
 			el.style.cssText = `
@@ -150,13 +186,14 @@ export class InputClient {
 			const press = (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				this._touchButtons |= btnMask;
+				if (onTap) onTap();
+				else this._touchButtons |= btnMask;
 				el.style.background = 'rgba(94,129,172,0.75)';
 			};
 			const release = (e) => {
 				e.preventDefault();
 				e.stopPropagation();
-				this._touchButtons &= ~btnMask;
+				if (!onTap) this._touchButtons &= ~btnMask;
 				el.style.background = 'rgba(20,25,34,0.52)';
 			};
 			el.addEventListener('touchstart', press, { passive: false });
@@ -184,7 +221,9 @@ export class InputClient {
 		root.appendChild(makeBtn('N', CONFIG.BTN_INVENTORY, 'bottom:164px;right:52px;width:38px;height:38px;border-radius:50%;'));
 		root.appendChild(makeBtn('S', CONFIG.BTN_JUMP, 'bottom:108px;right:52px;width:38px;height:38px;border-radius:50%;'));
 		root.appendChild(makeBtn('W', CONFIG.BTN_INTERACT, 'bottom:136px;right:88px;width:38px;height:38px;border-radius:50%;'));
-		root.appendChild(makeBtn('E', CONFIG.BTN_CROUCH, 'bottom:136px;right:16px;width:38px;height:38px;border-radius:50%;'));
+		root.appendChild(makeBtn('E', 0, 'bottom:136px;right:16px;width:38px;height:38px;border-radius:50%;', () => {
+			this.stance = this.stance === 'stand' ? 'crouch' : (this.stance === 'crouch' ? 'prone' : 'stand');
+		}));
 
 		root.appendChild(this._createAnalogStick(this._leftStick, 'bottom:16px;left:22px;'));
 		root.appendChild(this._createAnalogStick(this._rightStick, 'bottom:16px;right:22px;'));
@@ -264,7 +303,6 @@ export class InputClient {
 		base.addEventListener('touchend', onTouchEnd, { passive: false });
 		base.addEventListener('touchcancel', onTouchEnd, { passive: false });
 
-		// Mouse support so virtual gamepad works with mouse clicks/drags on PC
 		base.addEventListener('mousedown', (e) => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -286,6 +324,14 @@ export class InputClient {
 
 	pollInputFrame(dt) {
 		this.seq = (this.seq + 1) >>> 0;
+
+		// Check if C has been held >= 300ms for DayZ Prone transition
+		if (this._cPressTime > 0 && !this._cHandledLong) {
+			if (performance.now() - this._cPressTime >= 300) {
+				this.stance = this.stance === 'prone' ? 'stand' : 'prone';
+				this._cHandledLong = true;
+			}
+		}
 
 		if (this._rightStick.active) {
 			this.lookYaw -= this._rightStick.dx * this.stickLookSensitivity * dt;
@@ -310,6 +356,12 @@ export class InputClient {
 		for (const code of this._keysDown) {
 			const mask = KEY_TO_BTN[code];
 			if (mask) buttons |= mask;
+		}
+
+		if (this.stance === 'crouch') {
+			buttons |= CONFIG.BTN_CROUCH;
+		} else if (this.stance === 'prone') {
+			buttons |= CONFIG.BTN_PRONE;
 		}
 
 		return {

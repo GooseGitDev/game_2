@@ -261,10 +261,21 @@ export class DebugClient {
 					const mesh = this._acquireCapsuleMesh(capUsed++);
 					const rad = ent.bounds[idx * 2];
 					const hh = ent.bounds[idx * 2 + 1];
+					const isHorizontal = (f & (CONFIG.FLAG_DEAD | CONFIG.FLAG_SLEEPER | CONFIG.FLAG_PRONE)) !== 0;
 					mesh.visible = true;
-					mesh.position.set(lx, ly + hh, lz);
-					mesh.scale.set(rad * 2.0, hh * 2.0, rad * 2.0);
+					mesh.rotation.set(0, 0, 0);
+					if (isHorizontal) {
+						const yaw = ent.yawPitch[idx * 2];
+						mesh.rotation.y = yaw;
+						mesh.rotateX(-Math.PI * 0.5);
+						mesh.position.set(lx, ly + rad, lz);
+						mesh.scale.set(rad * 2.0, 1.75, rad * 2.0);
+					} else {
+						mesh.position.set(lx, ly + hh, lz);
+						mesh.scale.set(rad * 2.0, hh * 2.0, rad * 2.0);
+					}
 				}
+
 
 				if (this.showSocketAxes) {
 					const rig = this.game.render.rigs.get(idx);

@@ -131,13 +131,16 @@ class NetworkServer:
 				float(self.entities.pos[idx, 2]),
 			))
 		if (mask & CFG.DELTA_ROT) != 0:
+			head_i8 = max(-127, min(127, int(round((float(self.entities.head_rel_yaw[idx]) / 2.4) * 127.0))))
 			buf.extend(struct.pack(
-				LE + "ffff",
+				LE + "ffffb",
 				float(self.entities.rot[idx, 0]),
 				float(self.entities.rot[idx, 1]),
 				float(self.entities.rot[idx, 2]),
 				float(self.entities.rot[idx, 3]),
+				head_i8,
 			))
+
 		if (mask & CFG.DELTA_VEL) != 0:
 			buf.extend(struct.pack(
 				LE + "fff",

@@ -28,9 +28,10 @@ logger = logging.getLogger("game_2.server")
 # Client -> Server binary unpackers (Little-Endian)
 # INPUT_STRUCT = struct.Struct("<BIIfHbbff")       # Op, Tick, Seq, Dt, Buttons, MoveX, MoveY, Yaw, Pitch (25 bytes)
 LE = chr(60)
-INPUT_STRUCT = struct.Struct(LE + "BIIfHbbffB")
+INPUT_STRUCT = struct.Struct(LE + "BIIfHbbffBb")    # struct.Struct(LE + "BIIfHbbffB")
 INTERACT_STRUCT = struct.Struct("<BIBIiiH")      # Op, Tick, ActionType, TargetHandle, ChunkX, ChunkZ, SeedObjIdx (20 bytes)
 CONTAINER_STRUCT = struct.Struct("<BIBIIB")      # Op, Tick, SubOp, ItemHandle, TargetContainer, TargetSocket (15 bytes)
+INV_ACTION_STRUCT = struct.Struct(LE + "BIBIBH")
 PING_STRUCT = struct.Struct("<BId")              # Op, Tick, ClientTimeMs (13 bytes)
 
 
@@ -175,8 +176,9 @@ class GameServer:
 
 
 	async def handle_client_packet(self, user_id: str, data: bytes) -> None:
-		"""Dispatches an incoming binary WebSocket frame from an authenticated client."""
-		if not data:
+
+		"""Routes inbound binary opcodes from an authenticated WebSocket client."""
+		if 5 > len(data):
 			return
 		session = self.network.sessions.get(user_id)
 		if session is None:
@@ -186,33 +188,46 @@ class GameServer:
 		p_idx = self.entities.resolve_index(session.entity_handle)
 
 		if opcode == CFG.OP_C_INPUT and len(data) >= INPUT_STRUCT.size:
-			_, _, seq, _, buttons, move_x_i8, move_y_i8, yaw, pitch, speed_deci = INPUT_STRUCT.unpack_from(data, 0)
+			_, _, seq, _, buttons, move_x_i8, move_y_i8, yaw, pitch, speed_deci, head_i8 = INPUT_STRUCT.unpack_from(data, 0)
 			if session.last_ack_seq != 0 and session.last_ack_seq >= seq:
 				return
 			session.last_ack_seq = seq
 			if p_idx != 0:
 				mx = max(-1.0, min(1.0, float(move_x_i8) / 127.0))
 				my = max(-1.0, min(1.0, float(move_y_i8) / 127.0))
-				speed_mult = max(0.5, min(25.0, float(speed_deci) / 10.0))
-				self.physics.apply_actor_input(p_idx, mx, my, yaw, pitch, buttons, seq, speed_mult)
+				speed_mult = max(0.5, min(50.0, float(speed_deci) / 10.0))
+				head_rel = (float(head_i8) / 127.0) * 2.4
+				self.physics.apply_actor_input(p_idx, mx, my, yaw, pitch, buttons, seq, speed_mult, head_rel)
 				if (buttons & CFG.BTN_PRIMARY) != 0:
 					self.systems.perform_primary_attack(p_idx)
 
-
 		elif opcode == CFG.OP_C_INTERACT and len(data) >= INTERACT_STRUCT.size:
-			_, _, action_type, target_h, cx, cz, seed_obj_idx = INTERACT_STRUCT.unpack_from(data, 0)
+			_, _, mode, target_handle, cx, cz, obj_idx = INTERACT_STRUCT.unpack_from(data, 0)
 			if p_idx != 0:
-				self._handle_interact(p_idx, session.entity_handle, action_type, target_h, cx, cz, seed_obj_idx)
+				p_handle = self.entities.make_handle(p_idx)
+				self._handle_interact(p_idx, p_handle, mode, target_handle, cx, cz, obj_idx)
 
-		elif opcode == CFG.OP_C_CONTAINER_OP and len(data) >= CONTAINER_STRUCT.size:
-			_, _, sub_op, item_h, target_container_h, target_socket = CONTAINER_STRUCT.unpack_from(data, 0)
+
+		elif opcode == CFG.OP_C_INVENTORY_ACTION and len(data) >= INV_ACTION_STRUCT.size:
+			_, _, act_type, item_h, sock_idx, _ = INV_ACTION_STRUCT.unpack_from(data, 0)
 			if p_idx != 0:
-				self._handle_container_op(p_idx, session.entity_handle, sub_op, item_h, target_container_h, target_socket)
+				p_handle = self.entities.make_handle(p_idx)
+				if act_type == 1:
+					self.entities.equip_item(p_handle, item_h)
+				elif act_type == 2:
+					self.entities.unequip_socket(p_handle, sock_idx, drop_to_world=False)
+				elif act_type == 3:
+					yaw = float(self.entities.yaw_pitch[p_idx, 0])
+					dx = float(self.entities.pos[p_idx, 0]) - math.sin(yaw) * 0.85
+					dz = float(self.entities.pos[p_idx, 2]) - math.cos(yaw) * 0.85
+					dy = self.world.sample_height_exact(dx, dz) + 0.08
+					self.entities.drop_item(p_handle, item_h, dx, dy, dz)
 
 		elif opcode == CFG.OP_C_PING and len(data) >= PING_STRUCT.size:
-			_, _, client_time_ms = PING_STRUCT.unpack_from(data, 0)
-			pong = self.network.build_pong_packet(self.systems.world_tick, client_time_ms)
-			await session.websocket.send_bytes(pong)
+			_, _, client_ms = PING_STRUCT.unpack_from(data, 0)
+			pong = self.network.build_pong_packet(self.systems.world_tick, client_ms)
+			asyncio.create_task(self._safe_send(session.websocket, pong))
+
 
 	def _handle_interact(
 		self,

@@ -148,18 +148,39 @@ class SchemaRegistry:
 
 			sockets = arch.get("sockets", [])
 			self.socket_count[aid] = len(sockets)
-			for s in sockets:
-				sidx = int(s["idx"])
-				if 0 <= sidx < CFG.MAX_LIMBS_PER_ARCHETYPE:
-					self.socket_parent[aid, sidx] = int(s.get("parent", -1))
-					self.socket_offset[aid, sidx] = s.get("offset", [0.0, 0.0, 0.0])
-					self.socket_size[aid, sidx] = s.get("size", [0.1, 0.1, 0.1])
-					self.socket_max_hp[aid, sidx] = float(s.get("hp", 50.0))
+			for i, s in enumerate(sockets):
+				sidx = int(s.get("idx", i))
+				if 0 > sidx or sidx >= CFG.MAX_LIMBS_PER_ARCHETYPE:
+					continue
+
+
+				self.socket_parent[aid, sidx] = int(s.get("parent", -1))
+				off = s.get("offset", [0.0, 0.0, 0.0])
+				sz = s.get("size", [0.1, 0.1, 0.1])
+				self.socket_offset[aid, sidx, 0] = float(off[0])
+				self.socket_offset[aid, sidx, 1] = float(off[1])
+				self.socket_offset[aid, sidx, 2] = float(off[2])
+				self.socket_size[aid, sidx, 0] = float(sz[0])
+				self.socket_size[aid, sidx, 1] = float(sz[1])
+				self.socket_size[aid, sidx, 2] = float(sz[2])
+				self.socket_max_hp[aid, sidx] = float(s.get("maxHp", s.get("hp", 50.0)))
+
+				raw_flags = s.get("flags", 0)
+				if isinstance(raw_flags, int):
+					lflags = raw_flags
+				else:
 					lflags = 0
-					for lf in s.get("flags", []):
-						lflags |= LIMB_FLAG_NAME_MAP.get(lf, 0)
-					self.socket_flags[aid, sidx] = lflags
-					self.socket_equip_slot[aid, sidx] = EQUIP_SLOT_IDS.get(s.get("equipSlot", "none"), 0)
+					for lf in raw_flags:
+						lflags |= LIMB_FLAG_NAME_MAP.get(str(lf).lower(), 0)
+				self.socket_flags[aid, sidx] = lflags
+
+				raw_eq = s.get("equipSlot", 0)
+				if isinstance(raw_eq, int):
+					self.socket_equip_slot[aid, sidx] = raw_eq
+				else:
+					self.socket_equip_slot[aid, sidx] = EQUIP_SLOT_IDS.get(str(raw_eq).lower(), 0)
+
+
 
 		with open(fac_path, "r", encoding="utf-8") as f:
 			fac_data = json.load(f)

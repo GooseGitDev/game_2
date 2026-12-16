@@ -166,15 +166,24 @@ class PersistenceServer:
 				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS | CFG.DELTA_POS, persist=True)
 				return existing, False
 
-		# First-time account spawn (offset slightly around safe spawn so players don't overlap)
+		# First-time account spawn with varied humanoid body form (Male, Female, Youth)
 		sx, sy, sz = self.world.find_safe_spawn_point(0.0, 0.0)
-		angle = (hash(user_id) & 0xFFFF) / 65536.0 * 6.2831853
-		sx += 2.2 * __import__("math").cos(angle)
-		sz += 2.2 * __import__("math").sin(angle)
+		uhash = hash(user_id)
+		angle = (uhash & 0xFFFF) / 65536.0 * 6.2831853
+		sx += 2.5 * __import__("math").cos(angle)
+		sz += 2.5 * __import__("math").sin(angle)
 		sy = self.world.sample_height_exact(sx, sz) + 0.05
-		human_aid = self.world.schema.key_to_id.get("humanoid_imperial_male", 1)
+
+		body_choices = [
+			self.entities.schema.key_to_id.get("humanoid_imperial_male", 1),
+			self.entities.schema.key_to_id.get("humanoid_imperial_female", 10),
+			self.entities.schema.key_to_id.get("humanoid_imperial_boy", 11),
+			self.entities.schema.key_to_id.get("humanoid_imperial_girl", 12),
+		]
+		chosen_aid = body_choices[abs(uhash) % len(body_choices)]
+
 		handle = self.entities.spawn(
-			archetype_id=human_aid,
+			archetype_id=chosen_aid,
 			x=sx,
 			y=sy,
 			z=sz,
@@ -182,28 +191,30 @@ class PersistenceServer:
 			faction_id=1,
 			extra_flags=CFG.FLAG_PLAYER_OWNED | CFG.FLAG_DIRTY_DB
 		)
+
 		idx = self.entities.resolve_index(handle)
 		if idx != 0:
-			# Grant starter sword, cuirass, and backpack
-			sword_aid = self.world.schema.key_to_id.get("item_iron_broadsword", 6)
-			armor_aid = self.world.schema.key_to_id.get("item_chitin_cuirass", 7)
-			pack_aid = self.world.schema.key_to_id.get("item_leather_backpack", 8)
-
-			sw = self.entities.spawn(sword_aid)
-			ar = self.entities.spawn(armor_aid)
-			pk = self.entities.spawn(pack_aid)
-			if sw != CFG.NULL_ENTITY:
-				self.entities.equip_item(handle, sw)
-			if ar != CFG.NULL_ENTITY:
-				self.entities.equip_item(handle, ar)
-			if pk != CFG.NULL_ENTITY:
-				self.entities.equip_item(handle, pk)
+			for item_key in ("item_iron_broadsword", "item_chitin_cuirass", "item_leather_backpack"):
+				item_aid = self.entities.schema.key_to_id.get(item_key, 0)
+				if item_aid != 0:
+					item_h = self.entities.spawn(
+						archetype_id=item_aid,
+						x=sx,
+						y=sy,
+						z=sz,
+						yaw=0.0,
+						faction_id=1,
+						extra_flags=CFG.FLAG_DIRTY_DB
+					)
+					if item_h != CFG.NULL_ENTITY:
+						self.entities.equip_item(handle, item_h)
 
 			self.entities.mark_dirty(idx, 0xFFFF, persist=True)
 
 		self.user_to_handle[user_id] = handle
 		self.handle_to_user[handle] = user_id
 		return handle, True
+
 
 	def set_player_sleeper(self, user_id: str) -> None:
 		"""Transitions a disconnecting player's entity into a persistent world sleeper."""

@@ -25,11 +25,16 @@ export class NetworkClient {
 		this.onStatusChange = null;
 
 		// Pre-allocated outbound buffers for zero-GC hot paths
-		this._inputBuf = new ArrayBuffer(26);
+		this._inputBuf = new ArrayBuffer(27);
 		this._inputView = new DataView(this._inputBuf);
+
 
 		this._interactBuf = new ArrayBuffer(20);
 		this._interactView = new DataView(this._interactBuf);
+
+		this._invBuf = new ArrayBuffer(13);
+		this._invView = new DataView(this._invBuf);
+
 
 		this._containerBuf = new ArrayBuffer(15);
 		this._containerView = new DataView(this._containerBuf);
@@ -103,6 +108,8 @@ export class NetworkClient {
 		const mx = Math.max(-127, Math.min(127, Math.round(frame.moveX * 127)));
 		const my = Math.max(-127, Math.min(127, Math.round(frame.moveY * 127)));
 		const speedDeci = Math.max(5, Math.min(250, Math.round((frame.speedMult || 1.0) * 10)));
+		const relYaw = (frame.lookYaw !== undefined) ? (frame.lookYaw - frame.yaw) : 0.0;
+		const headI8 = Math.max(-127, Math.min(127, Math.round((relYaw / 2.4) * 127)));
 
 		v.setUint8(0, CONFIG.OP_C_INPUT);
 		v.setUint32(1, this.worldTick >>> 0, true);
@@ -114,9 +121,11 @@ export class NetworkClient {
 		v.setFloat32(17, frame.yaw, true);
 		v.setFloat32(21, frame.pitch, true);
 		v.setUint8(25, speedDeci);
+		v.setInt8(26, headI8);
 
 		this._sendBytes(this._inputBuf);
 	}
+
 
 
 	sendInteract(actionType, targetHandle, chunkX = 0, chunkZ = 0, seedObjIdx = 0xFFFF) {
@@ -131,6 +140,18 @@ export class NetworkClient {
 
 		this._sendBytes(this._interactBuf);
 	}
+
+	sendInventoryAction(actionType, itemHandle, socketIdx = 0) {
+		const v = this._invView;
+		v.setUint8(0, CONFIG.OP_C_INVENTORY_ACTION);
+		v.setUint32(1, this.worldTick >>> 0, true);
+		v.setUint8(5, actionType & 0xFF);
+		v.setUint32(6, itemHandle >>> 0, true);
+		v.setUint8(10, socketIdx & 0xFF);
+		v.setUint16(11, 0, true);
+		this._sendBytes(this._invBuf);
+	}
+
 
 	sendContainerOp(subOp, itemHandle, targetContainer, targetSocket = CONFIG.INVALID_LIMB_INDEX) {
 		const v = this._containerView;
@@ -288,8 +309,13 @@ export class NetworkClient {
 				qy = view.getFloat32(off + 4, true);
 				qz = view.getFloat32(off + 8, true);
 				qw = view.getFloat32(off + 12, true);
-				off += 16;
+				const headI8 = view.getInt8(off + 16);
+				off += 17;
+				if (idx !== 0 && idx !== localIdx) {
+					this.entities.headRelYaw[idx] = (headI8 / 127.0) * 2.4;
+				}
 			}
+
 			if ((mask & CONFIG.DELTA_VEL) !== 0) {
 				vx = view.getFloat32(off, true);
 				vy = view.getFloat32(off + 4, true);
@@ -299,8 +325,18 @@ export class NetworkClient {
 			if ((mask & CONFIG.DELTA_FLAGS) !== 0) {
 				const flags = view.getUint32(off, true);
 				off += 4;
-				if (idx !== 0) this.entities.flags[idx] = flags;
+				if (idx !== 0) {
+					if (idx === localIdx) {
+						const localMask = CONFIG.FLAG_CROUCHING | CONFIG.FLAG_PRONE | CONFIG.FLAG_GROUNDED;
+						const localBits = this.entities.flags[idx] & localMask;
+						this.entities.flags[idx] = ((flags & ~localMask) | localBits) >>> 0;
+					} else {
+						this.entities.flags[idx] = flags;
+					}
+				}
 			}
+
+
 			if ((mask & CONFIG.DELTA_LIMBS) !== 0) {
 				const scount = view.getUint8(off);
 				off += 1;
