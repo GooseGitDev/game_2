@@ -1,0 +1,16 @@
+{
+	"factions": [
+		{ "id": 0, "key": "neutral_world", "name": "Unaligned" },
+		{ "id": 1, "key": "imperial_settlers", "name": "Imperial Settlers" },
+		{ "id": 2, "key": "ashland_outcasts", "name": "Ashland Outcasts" },
+		{ "id": 3, "key": "wild_fauna", "name": "Wild Fauna" },
+		{ "id": 4, "key": "xeno_hive", "name": "Xeno Swarm" }
+	],
+	"relations": [
+		[ 0,   0,   0,   0,   0 ],
+		[ 0, 100, -65, -40, -100 ],
+		[ 0, -65, 100, -30, -100 ],
+		[ 0, -40, -30,  50, -80 ],
+		[ 0, -100, -100, -80, 100 ]
+	]
+}

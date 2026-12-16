@@ -1,0 +1,240 @@
+"""
+system_server.py
+Authoritative systemic simulation:
+- Global deterministic worldTick clock & day/night phase
+- Fixed-size stimulus ring buffer (sound, sight, stealth)
+- 2D faction hostility matrix queries
+- Melee/combat raycast resolution with localized limb trauma & bleeding ticks
+- Systemic NPC daily schedules & AI perception/pursuit loop
+"""
+
+import math
+from typing import Optional
+import numpy as np
+
+from services.app import config_server as CFG
+from services.app.schema_server import SchemaRegistry
+from services.app.entity_server import EntityStore
+from services.app.world_server import WorldManager
+from services.app.physics_server import PhysicsServer
+
+STIMULUS_RING_SIZE: int = 256
+STIM_SOUND: int = 1
+STIM_COMBAT: int = 2
+
+
+class SystemServer:
+	"""Runs systemic world simulation rules over flat DOD SoA buffers."""
+
+	def __init__(
+		self,
+		schema: SchemaRegistry,
+		entities: EntityStore,
+		world: WorldManager,
+		physics: PhysicsServer
+	) -> None:
+		self.schema = schema
+		self.entities = entities
+		self.world = world
+		self.physics = physics
+
+		self.world_tick: int = 0
+		self.day_fraction: float = 0.25  # Start at morning (0.0 = midnight, 0.5 = noon)
+
+		# Fixed Stimulus Ring Buffer (DOD flat arrays)
+		self.stim_type = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint8)
+		self.stim_source = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint32)
+		self.stim_pos = np.zeros((STIMULUS_RING_SIZE, 3), dtype=np.float64)
+		self.stim_radius = np.zeros(STIMULUS_RING_SIZE, dtype=np.float32)
+		self.stim_tick = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint32)
+		self._stim_cursor: int = 0
+
+		# Per-entity action cooldowns (ticks remaining)
+		self.attack_cooldown = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint16)
+		self.ai_target = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint32)
+		self.ai_home_pos = np.zeros((CFG.MAX_ENTITIES, 3), dtype=np.float64)
+
+	def emit_stimulus(
+		self,
+		stim_type: int,
+		source_handle: int,
+		x: float,
+		y: float,
+		z: float,
+		radius: float
+	) -> None:
+		slot = self._stim_cursor % STIMULUS_RING_SIZE
+		self.stim_type[slot] = stim_type
+		self.stim_source[slot] = source_handle
+		self.stim_pos[slot, 0] = x
+		self.stim_pos[slot, 1] = y
+		self.stim_pos[slot, 2] = z
+		self.stim_radius[slot] = radius
+		self.stim_tick[slot] = self.world_tick
+		self._stim_cursor += 1
+
+	def get_faction_relation(self, fac_a: int, fac_b: int) -> int:
+		if fac_a == fac_b:
+			return 100
+		fc = self.schema.faction_count
+		if 0 <= fac_a < fc and 0 <= fac_b < fc:
+			return int(self.schema.faction_relations[fac_a, fac_b])
+		return 0
+
+	def perform_primary_attack(self, attacker_idx: int) -> Optional[int]:
+		"""Executes a forward melee/tool strike from attacker_idx, returning hit EntityHandle or None."""
+		if attacker_idx <= 0 or attacker_idx >= CFG.MAX_ENTITIES:
+			return None
+		if self.attack_cooldown[attacker_idx] > 0:
+			return None
+
+		flags = int(self.entities.flags[attacker_idx])
+		if (flags & CFG.FLAG_ACTIVE) == 0 or (flags & CFG.FLAG_DEAD) != 0:
+			return None
+
+		self.attack_cooldown[attacker_idx] = 10  # 0.5s at 20Hz
+		attacker_handle = self.entities.make_handle(attacker_idx)
+
+		# Determine equipped weapon damage
+		base_dmg = 12.0
+		aid = int(self.entities.archetype_id[attacker_idx])
+		scount = int(self.schema.socket_count[aid])
+		for s in range(scount):
+			eq_h = int(self.entities.equipped_entity[attacker_idx, s])
+			if eq_h != CFG.NULL_ENTITY:
+				eq_idx = self.entities.resolve_index(eq_h)
+				if eq_idx != 0:
+					wdmg = float(self.schema.damage[int(self.entities.archetype_id[eq_idx])])
+					if wdmg > 0.0:
+						base_dmg = max(base_dmg, wdmg)
+
+		yaw = float(self.entities.yaw_pitch[attacker_idx, 0])
+		pitch = float(self.entities.yaw_pitch[attacker_idx, 1])
+		cos_p = math.cos(pitch)
+		dx = -math.sin(yaw) * cos_p
+		dy = math.sin(pitch)
+		dz = -math.cos(yaw) * cos_p
+
+		ox = float(self.entities.pos[attacker_idx, 0])
+		oy = float(self.entities.pos[attacker_idx, 1]) + float(self.entities.bounds[attacker_idx, 1]) * 1.3
+		oz = float(self.entities.pos[attacker_idx, 2])
+
+		self.emit_stimulus(STIM_COMBAT, attacker_handle, ox, oy, oz, 24.0)
+
+		hit = self.physics.raycast_entities((ox, oy, oz), (dx, dy, dz), max_dist=2.75, ignore_idx=attacker_idx)
+		if hit is None:
+			return None
+
+		target_handle, _, hit_socket = hit
+		t_idx = self.entities.resolve_index(target_handle)
+		if t_idx == 0:
+			return None
+
+		_, killed = self.entities.apply_limb_damage(target_handle, hit_socket, base_dmg)
+		if (int(self.entities.flags[t_idx]) & CFG.FLAG_AI_AGENT) != 0 and not killed:
+			self.ai_target[t_idx] = attacker_handle
+
+		return target_handle
+
+	def step(self, dt: float) -> None:
+		self.world_tick += 1
+		self.day_fraction = ((self.world_tick + 18000) % CFG.WORLD_SUBTICKS_PER_DAY) / float(CFG.WORLD_SUBTICKS_PER_DAY)
+
+		hwm = self.entities.high_water_mark
+		for idx in range(1, hwm):
+			if self.attack_cooldown[idx] > 0:
+				self.attack_cooldown[idx] -= 1
+
+			f = int(self.entities.flags[idx])
+			if (f & CFG.FLAG_ACTIVE) == 0:
+				continue
+
+			# Bleeding damage tick every 1 second (20 ticks)
+			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0 and (self.world_tick % 20) == 0:
+				self._step_bleeding(idx)
+
+			# Systemic AI & daily schedule evaluation every 4 ticks
+			if (f & CFG.FLAG_AI_AGENT) != 0 and (f & CFG.FLAG_DEAD) == 0 and ((self.world_tick + idx) % 4) == 0:
+				self._step_ai_agent(idx)
+
+	def _step_bleeding(self, idx: int) -> None:
+		aid = int(self.entities.archetype_id[idx])
+		scount = int(self.schema.socket_count[aid])
+		bleed_count = 0
+		for s in range(scount):
+			if (int(self.entities.limb_flags[idx, s]) & CFG.LIMB_FLAG_BLEEDING) != 0:
+				bleed_count += 1
+		if bleed_count > 0:
+			handle = self.entities.make_handle(idx)
+			self.entities.apply_limb_damage(handle, 0, float(bleed_count) * 0.75)
+
+	def _step_ai_agent(self, idx: int) -> None:
+		ax = float(self.entities.pos[idx, 0])
+		ay = float(self.entities.pos[idx, 1])
+		az = float(self.entities.pos[idx, 2])
+		my_fac = int(self.entities.faction_id[idx])
+
+		# Initialize home anchor if unset
+		if self.ai_home_pos[idx, 0] == 0.0 and self.ai_home_pos[idx, 2] == 0.0:
+			self.ai_home_pos[idx, 0] = ax
+			self.ai_home_pos[idx, 1] = ay
+			self.ai_home_pos[idx, 2] = az
+
+		target_h = int(self.ai_target[idx])
+		t_idx = self.entities.resolve_index(target_h) if target_h != CFG.NULL_ENTITY else 0
+
+		# Drop dead or distant targets (> 42m)
+		if t_idx != 0:
+			if (int(self.entities.flags[t_idx]) & CFG.FLAG_DEAD) != 0:
+				t_idx = 0
+				self.ai_target[idx] = CFG.NULL_ENTITY
+			else:
+				dist = math.hypot(float(self.entities.pos[t_idx, 0]) - ax, float(self.entities.pos[t_idx, 2]) - az)
+				if dist > 42.0:
+					t_idx = 0
+					self.ai_target[idx] = CFG.NULL_ENTITY
+
+		# Scan stimuli & nearby hostile actors if no active target
+		if t_idx == 0:
+			best_dist = 22.0
+			for other in range(1, self.entities.high_water_mark):
+				if other == idx:
+					continue
+				of = int(self.entities.flags[other])
+				if (of & CFG.FLAG_ACTIVE) == 0 or (of & CFG.FLAG_DEAD) != 0 or (of & CFG.FLAG_ANATOMY) == 0:
+					continue
+				rel = self.get_faction_relation(my_fac, int(self.entities.faction_id[other]))
+				if rel > -25:
+					continue
+				odist = math.hypot(float(self.entities.pos[other, 0]) - ax, float(self.entities.pos[other, 2]) - az)
+				if odist < best_dist:
+					best_dist = odist
+					t_idx = other
+					self.ai_target[idx] = self.entities.make_handle(other)
+
+		if t_idx != 0:
+			tx = float(self.entities.pos[t_idx, 0])
+			tz = float(self.entities.pos[t_idx, 2])
+			dx = tx - ax
+			dz = tz - az
+			dist = math.hypot(dx, dz)
+			yaw = math.atan2(-dx, -dz)
+
+			if dist > 2.1:
+				self.physics.apply_actor_input(idx, 0.0, 1.0, yaw, 0.0, CFG.BTN_SPRINT, 0)
+			else:
+				self.physics.apply_actor_input(idx, 0.0, 0.0, yaw, 0.0, CFG.BTN_PRIMARY, 0)
+				self.perform_primary_attack(idx)
+		else:
+			# Daily schedule patrol around home anchor
+			angle = (self.day_fraction * math.tau * 4.0) + float(idx)
+			goal_x = float(self.ai_home_pos[idx, 0]) + math.cos(angle) * 8.0
+			goal_z = float(self.ai_home_pos[idx, 2]) + math.sin(angle) * 8.0
+			dx = goal_x - ax
+			dz = goal_z - az
+			if math.hypot(dx, dz) > 1.5:
+				yaw = math.atan2(-dx, -dz)
+				self.physics.apply_actor_input(idx, 0.0, 0.45, yaw, 0.0, CFG.BTN_NONE, 0)
+			else:
+				self.entities.vel[idx, 0] = 0.0
+				self.entities.vel[idx, 2] = 0.0

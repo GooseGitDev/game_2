@@ -1,119 +1,448 @@
-// static/js/app/debugClient.js (Crosshair, Aim ID, Shot Hit/Miss Telemetry & 3D Bolt Tracers)
+/**
+ * debugClient.js
+ * Modular, completely detachable debug hub.
+ * Provides live performance/network telemetry, 3D visual gizmos (chunk borders,
+ * collision capsules, socket axes), Free Cam toggle, and runtime sliders.
+ */
+
 import * as THREE from 'three';
-import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
+import { CONFIG } from './configClient.js';
 
-export const DEBUG_CONFIG = {
-    enabled: true,
-    toggleKey: 'F3'
-};
+export class DebugClient {
+	constructor(mountEl, game) {
+		this.mountEl = mountEl;
+		this.game = game;
 
-const projVec = new THREE.Vector3();
+		this.enabled = true;
+		this.showChunkBorders = false;
+		this.showCapsules = false;
+		this.showSocketAxes = false;
 
-export function initDebugControls() {
-    window.addEventListener('keydown', (e) => {
-        if (e.key === DEBUG_CONFIG.toggleKey) {
-            e.preventDefault();
-            DEBUG_CONFIG.enabled = !DEBUG_CONFIG.enabled;
-        }
-    });
+		this._frameCounter = 0;
+		this._fpsAccum = 0;
+		this.fps = 60;
+
+		this.gizmoGroup = new THREE.Group();
+		this.gizmoGroup.name = 'DebugGizmos';
+		this.game.render.scene.add(this.gizmoGroup);
+
+		this._chunkWireframe = this._buildChunkBorderGizmo();
+		this.gizmoGroup.add(this._chunkWireframe);
+
+		this._capsulePool = [];
+		this._axesPool = [];
+
+		this.panelEl = null;
+		this.telemetryEl = null;
+		this._camBtn = null;
+		this._buildPanelUI();
+	}
+
+	_buildChunkBorderGizmo() {
+		const size = CONFIG.CHUNK_SIZE;
+		const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(size, 64, size));
+		const mat = new THREE.LineBasicMaterial({ color: 0x88c0d0 });
+		const lines = new THREE.LineSegments(geo, mat);
+		lines.visible = false;
+		return lines;
+	}
+
+	_buildPanelUI() {
+		if (!this.mountEl) return;
+
+		const container = document.createElement('div');
+		container.style.cssText = `
+			background: rgba(12, 15, 22, 0.84);
+			border: 1px solid rgba(255, 255, 255, 0.18);
+			color: #d8dee9;
+			font-family: monospace;
+			font-size: 11px;
+			padding: 8px;
+			width: 255px;
+			border-radius: 4px;
+		`;
+
+		const header = document.createElement('div');
+		header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:bold;';
+		header.innerHTML = '<span>DEBUG HUB [F3]</span>';
+
+		const toggleBtn = document.createElement('button');
+		toggleBtn.textContent = 'HIDE';
+		toggleBtn.style.cssText = 'background:#2e3440;color:#eceff4;border:1px solid #4c566a;font-size:10px;cursor:pointer;padding:2px 5px;';
+		header.appendChild(toggleBtn);
+		container.appendChild(header);
+
+		const body = document.createElement('div');
+		container.appendChild(body);
+
+		toggleBtn.addEventListener('click', () => {
+			const hidden = body.style.display === 'none';
+			body.style.display = hidden ? 'block' : 'none';
+			toggleBtn.textContent = hidden ? 'HIDE' : 'SHOW';
+		});
+
+		this.telemetryEl = document.createElement('pre');
+		this.telemetryEl.style.cssText = 'margin:0 0 8px 0;white-space:pre-wrap;line-height:1.35;color:#a3be8c;';
+		body.appendChild(this.telemetryEl);
+
+		const btnRow = document.createElement('div');
+		btnRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px;';
+
+		const makeToggle = (label, getter, setter) => {
+			const b = document.createElement('button');
+			b.textContent = label;
+			b.style.cssText = 'background:#2e3440;color:#d8dee9;border:1px solid #4c566a;font-size:10px;padding:4px;cursor:pointer;';
+			if (getter()) b.style.background = '#5e81ac';
+			b.addEventListener('click', () => {
+				const next = !getter();
+				setter(next);
+				b.style.background = next ? '#5e81ac' : '#2e3440';
+			});
+			return b;
+		};
+
+		btnRow.appendChild(makeToggle('Chunks', () => this.showChunkBorders, (v) => { this.showChunkBorders = v; }));
+		btnRow.appendChild(makeToggle('Capsules', () => this.showCapsules, (v) => { this.showCapsules = v; }));
+		btnRow.appendChild(makeToggle('Sockets', () => this.showSocketAxes, (v) => { this.showSocketAxes = v; }));
+		btnRow.appendChild(makeToggle('Touch Pad', () => this.game.input.isMobileMode, (v) => { this.game.input.setMobileOverlayVisible(v); }));
+
+		this._camBtn = makeToggle('Cam: 1st [F5]', () => !this.game.isFirstPerson, (v) => {
+			this.game.isFirstPerson = !v;
+		});
+		btnRow.appendChild(this._camBtn);
+
+		btnRow.appendChild(makeToggle('Free Cam', () => this.game.freeCamActive, (v) => {
+			this.game.setFreeCam(v);
+		}));
+
+		body.appendChild(btnRow);
+
+		// Runtime Float Sliders
+		body.appendChild(this._makeSlider('Move Speed', 0.5, 50.0, 0.5, this.game.moveSpeedMult, (val) => {
+			this.game.moveSpeedMult = val;
+		}));
+
+		body.appendChild(this._makeSlider('FOV', 45, 110, 1, this.game.render.camera.fov, (val) => {
+			this.game.render.camera.fov = val;
+			this.game.render.camera.updateProjectionMatrix();
+		}));
+
+		body.appendChild(this._makeSlider('Fog', 0.0, 0.025, 0.0005, this.game.render.scene.fog.density, (val) => {
+			this.game.render.scene.fog.density = val;
+		}));
+
+		body.appendChild(this._makeSlider('Look Sens', 0.0005, 0.008, 0.0002, this.game.input.mouseSensitivity, (val) => {
+			this.game.input.mouseSensitivity = val;
+		}));
+
+		window.addEventListener('keydown', (e) => {
+			if (e.code === 'F3') {
+				e.preventDefault();
+				const vis = container.style.display !== 'none';
+				container.style.display = vis ? 'none' : 'block';
+			}
+		});
+
+		this.mountEl.appendChild(container);
+		this.panelEl = container;
+	}
+
+	_makeSlider(label, min, max, step, initial, onChange) {
+		const wrap = document.createElement('div');
+		wrap.style.cssText = 'margin-bottom:5px;';
+
+		const lbl = document.createElement('div');
+		lbl.style.cssText = 'display:flex;justify-content:space-between;font-size:10px;margin-bottom:2px;';
+		const valSpan = document.createElement('span');
+		valSpan.textContent = String(initial);
+		lbl.innerHTML = `<span>${label}</span>`;
+		lbl.appendChild(valSpan);
+
+		const input = document.createElement('input');
+		input.type = 'range';
+		input.min = String(min);
+		input.max = String(max);
+		input.step = String(step);
+		input.value = String(initial);
+		input.style.cssText = 'width:100%;margin:0;cursor:pointer;';
+		input.addEventListener('input', () => {
+			const v = parseFloat(input.value);
+			valSpan.textContent = v.toFixed(step >= 0.01 ? 1 : 4);
+			onChange(v);
+		});
+
+		wrap.appendChild(lbl);
+		wrap.appendChild(input);
+		return wrap;
+	}
+
+	update(dt) {
+		if (!this.enabled) return;
+
+		if (this._camBtn) {
+			this._camBtn.textContent = this.game.isFirstPerson ? 'Cam: 1st [F5]' : 'Cam: 3rd [F5]';
+			this._camBtn.style.background = this.game.isFirstPerson ? '#2e3440' : '#5e81ac';
+		}
+
+		this._frameCounter++;
+		this._fpsAccum += dt;
+		if (this._fpsAccum >= 0.25) {
+			this.fps = Math.round(this._frameCounter / this._fpsAccum);
+			this._frameCounter = 0;
+			this._fpsAccum = 0;
+			this._refreshTelemetryText();
+		}
+
+		this._updateGizmos();
+	}
+
+	_refreshTelemetryText() {
+		if (!this.telemetryEl) return;
+		const net = this.game.network;
+		const ent = this.game.entities;
+		const world = this.game.world;
+		const localIdx = ent.resolveIndex(net.localEntityHandle);
+
+		let px = 0, py = 0, pz = 0;
+		if (this.game.freeCamActive) {
+			px = this.game.freeCamPos[0];
+			py = this.game.freeCamPos[1];
+			pz = this.game.freeCamPos[2];
+		} else if (localIdx !== 0) {
+			px = ent.pos[localIdx * 3];
+			py = ent.pos[localIdx * 3 + 1];
+			pz = ent.pos[localIdx * 3 + 2];
+		}
+
+		const cx = Math.floor(px / CONFIG.CHUNK_SIZE);
+		const cz = Math.floor(pz / CONFIG.CHUNK_SIZE);
+
+		this.telemetryEl.textContent = [
+			`FPS: ${this.fps} | RTT: ${net.rttMs.toFixed(1)}ms`,
+			`Tick: ${net.worldTick} | Ents: ${ent.activeCount}`,
+			`Pos: ${px.toFixed(1)}, ${py.toFixed(1)}, ${pz.toFixed(1)}`,
+			`Chunk: ${cx}, ${cz} | Origin: ${world.floatingOrigin[0]}, ${world.floatingOrigin[2]}`,
+			`Chunks: ${world.chunks.size} | Rigs: ${this.game.render.rigs.size}`,
+			`Net RX/TX: ${(net.bytesRx / 1024).toFixed(1)}K / ${(net.bytesTx / 1024).toFixed(1)}K`
+		].join('\n');
+	}
+
+	_updateGizmos() {
+		const world = this.game.world;
+		const ent = this.game.entities;
+		const localIdx = ent.resolveIndex(this.game.network.localEntityHandle);
+
+		this._chunkWireframe.visible = this.showChunkBorders && (localIdx !== 0 || this.game.freeCamActive);
+		if (this._chunkWireframe.visible) {
+			const wx = this.game.freeCamActive ? this.game.freeCamPos[0] : ent.pos[localIdx * 3];
+			const wz = this.game.freeCamActive ? this.game.freeCamPos[2] : ent.pos[localIdx * 3 + 2];
+			const cx = Math.floor(wx / CONFIG.CHUNK_SIZE);
+			const cz = Math.floor(wz / CONFIG.CHUNK_SIZE);
+			const centerX = (cx + 0.5) * CONFIG.CHUNK_SIZE - world.floatingOrigin[0];
+			const centerZ = (cz + 0.5) * CONFIG.CHUNK_SIZE - world.floatingOrigin[2];
+			this._chunkWireframe.position.set(centerX, 16.0 - world.floatingOrigin[1], centerZ);
+		}
+
+		let capUsed = 0;
+		let axesUsed = 0;
+
+		if (this.showCapsules || this.showSocketAxes) {
+			const hwm = ent.highWaterMark;
+			for (let idx = 1; idx !== hwm; idx++) {
+				const f = ent.flags[idx];
+				if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_TRANSFORM) === 0) continue;
+				if (ent.parentContainer[idx] !== CONFIG.NULL_ENTITY) continue;
+
+				const lx = ent.pos[idx * 3] - world.floatingOrigin[0];
+				const ly = ent.pos[idx * 3 + 1] - world.floatingOrigin[1];
+				const lz = ent.pos[idx * 3 + 2] - world.floatingOrigin[2];
+
+				if (this.showCapsules) {
+					const mesh = this._acquireCapsuleMesh(capUsed++);
+					const rad = ent.bounds[idx * 2];
+					const hh = ent.bounds[idx * 2 + 1];
+					mesh.visible = true;
+					mesh.position.set(lx, ly + hh, lz);
+					mesh.scale.set(rad * 2.0, hh * 2.0, rad * 2.0);
+				}
+
+				if (this.showSocketAxes) {
+					const rig = this.game.render.rigs.get(idx);
+					if (rig) {
+						for (let s = 0; s !== rig.sockets.length; s++) {
+							const ax = this._acquireAxesHelper(axesUsed++);
+							ax.visible = rig.sockets[s].visible;
+							rig.sockets[s].getWorldPosition(ax.position);
+							rig.sockets[s].getWorldQuaternion(ax.quaternion);
+						}
+					}
+				}
+			}
+		}
+
+		for (let i = capUsed; i !== this._capsulePool.length; i++) {
+			this._capsulePool[i].visible = false;
+		}
+		for (let i = axesUsed; i !== this._axesPool.length; i++) {
+			this._axesPool[i].visible = false;
+		}
+	}
+
+	_acquireCapsuleMesh(slot) {
+		while (slot >= this._capsulePool.length) {
+			const geo = new THREE.CylinderGeometry(0.5, 0.5, 1.0, 10, 1, true);
+			const mat = new THREE.MeshBasicMaterial({ color: 0xebcb8b, wireframe: true });
+			const m = new THREE.Mesh(geo, mat);
+			this.gizmoGroup.add(m);
+			this._capsulePool.push(m);
+		}
+		return this._capsulePool[slot];
+	}
+
+	_acquireAxesHelper(slot) {
+		while (slot >= this._axesPool.length) {
+			const h = new THREE.AxesHelper(0.35);
+			this.gizmoGroup.add(h);
+			this._axesPool.push(h);
+		}
+		return this._axesPool[slot];
+	}
+
+	detach() {
+		this.enabled = false;
+		this.game.render.scene.remove(this.gizmoGroup);
+		if (this.panelEl && this.panelEl.parentNode) {
+			this.panelEl.parentNode.removeChild(this.panelEl);
+		}
+	}
 }
 
-function projectToScreen(x, y, z, camera, canvas) {
-    projVec.set(x, y, z).project(camera);
-    if (projVec.z > 1) return null;
-    return {
-        x: (projVec.x * 0.5 + 0.5) * canvas.width,
-        y: (-projVec.y * 0.5 + 0.5) * canvas.height
-    };
-}
 
-export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
-    debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
 
-    // Always draw subtle center aim reticle so player can aim even when F3 HUD is hidden
-    const cxMid = debugCanvas.width * 0.5;
-    const cyMid = debugCanvas.height * 0.5;
-    debugCtx.strokeStyle = registry.aimTarget ? '#ffd166' : 'rgba(255,255,255,0.45)';
-    debugCtx.lineWidth = 1.5;
-    debugCtx.beginPath();
-    debugCtx.arc(cxMid, cyMid, 4, 0, Math.PI * 2);
-    debugCtx.stroke();
 
-    if (!DEBUG_CONFIG.enabled) return;
 
-    debugCtx.save();
-    debugCtx.font = '11px monospace';
 
-    // 1. Aim Raycast Target ID readout right beside reticle
-    if (registry.aimTarget) {
-        const t = registry.aimTarget;
-        const label = t.itemType ? `ITEM #${t.id}: ${t.itemType} (${t.dist.toFixed(1)}m) [Tap E: Stow | Hold E: Equip]` : `ENTITY #${t.id} (${t.dist.toFixed(1)}m)`;
-        debugCtx.fillStyle = '#ffd166';
-        debugCtx.fillText(label, cxMid + 12, cyMid + 4);
-    }
 
-    // 2. Shot Bolt Tracers (1.5s lifetime)
-    const now = performance.now();
-    registry.shotTracers = registry.shotTracers.filter(tr => tr.expires > now);
-    for (const tr of registry.shotTracers) {
-        const s = projectToScreen(tr.start[0], tr.start[1], tr.start[2], camera, debugCanvas);
-        const e = projectToScreen(tr.end[0], tr.end[1], tr.end[2], camera, debugCanvas);
-        if (s && e) {
-            debugCtx.strokeStyle = tr.hit ? '#ff4d6d' : '#00ffcc';
-            debugCtx.lineWidth = 2;
-            debugCtx.beginPath();
-            debugCtx.moveTo(s.x, s.y);
-            debugCtx.lineTo(e.x, e.y);
-            debugCtx.stroke();
-        }
-    }
 
-    // 3. Entity floating labels (indicating [CULLED] if outside camera chunk radius)
-    const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
-    const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
 
-    for (const id of Object.keys(registry.posX)) {
-        if (registry.kind[id] === 'item' && registry.itemState[id] !== 'world') continue;
-        const x = registry.posX[id];
-        const y = registry.posY[id];
-        const z = registry.posZ[id];
-        const inRange = Math.abs(Math.floor(x / CHUNK_SIZE) - camCx) <= VIEW_RADIUS && Math.abs(Math.floor(z / CHUNK_SIZE) - camCz) <= VIEW_RADIUS;
 
-        const scr = projectToScreen(x, y + (registry.kind[id] === 'item' ? 0.45 : 2.0), z, camera, debugCanvas);
-        if (scr) {
-            const name = registry.kind[id] === 'item' ? registry.itemType[id] : `#${id}`;
-            debugCtx.fillStyle = inRange ? '#ffffff' : 'rgba(255,255,255,0.4)';
-            debugCtx.fillText(`${name}${inRange ? '' : ' [CULLED]'}`, scr.x - 24, scr.y);
-        }
-    }
 
-    // 4. Top-left telemetry HUD
-    const lid = registry.localId;
-    const heldId = lid ? registry.heldItem[lid] : null;
-    const invCount = lid && registry.inventory[lid] ? registry.inventory[lid].length : 0;
-    const shotInfo = registry.lastShot
-        ? (registry.lastShot.hitId ? `HIT #${registry.lastShot.hitId} @ ${registry.lastShot.dist}m` : `MISS (${registry.lastShot.dist}m)`)
-        : 'None';
+// // static/js/app/debugClient.js (Crosshair, Aim ID, Shot Hit/Miss Telemetry & 3D Bolt Tracers)
+// import * as THREE from 'three';
+// import { CHUNK_SIZE, VIEW_RADIUS } from './worldClient.js';
 
-    const rs = registry.renderStats || { drawCalls: 0, triangles: 0, instancedTrees: 0, culledObjects: 0 };
-    const lines = [
-        `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
-        `GPU: ${rs.drawCalls} DrawCalls | ${rs.triangles} Tris | ${rs.instancedProps} InstTrees | ${rs.culledObjects} Culled`,
-        `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
-        `Last Shot: ${shotInfo} | Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop`
-    ];
+// export const DEBUG_CONFIG = {
+//     enabled: true,
+//     toggleKey: 'F3'
+// };
 
-    // const lines = [
-    //     `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
-    //     `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
-    //     `Last Shot: ${shotInfo}`,
-    //     `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
-    // ];
+// const projVec = new THREE.Vector3();
 
-    debugCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-    debugCtx.fillRect(8, 8, 435, lines.length * 16 + 8);
-    debugCtx.fillStyle = '#00ffcc';
-    lines.forEach((line, i) => debugCtx.fillText(line, 14, 22 + i * 16));
+// export function initDebugControls() {
+//     window.addEventListener('keydown', (e) => {
+//         if (e.key === DEBUG_CONFIG.toggleKey) {
+//             e.preventDefault();
+//             DEBUG_CONFIG.enabled = !DEBUG_CONFIG.enabled;
+//         }
+//     });
+// }
 
-    debugCtx.restore();
-}
+// function projectToScreen(x, y, z, camera, canvas) {
+//     projVec.set(x, y, z).project(camera);
+//     if (projVec.z > 1) return null;
+//     return {
+//         x: (projVec.x * 0.5 + 0.5) * canvas.width,
+//         y: (-projVec.y * 0.5 + 0.5) * canvas.height
+//     };
+// }
+
+// export function renderDebugOverlay(debugCtx, debugCanvas, camera, registry) {
+//     debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
+
+//     // Always draw subtle center aim reticle so player can aim even when F3 HUD is hidden
+//     const cxMid = debugCanvas.width * 0.5;
+//     const cyMid = debugCanvas.height * 0.5;
+//     debugCtx.strokeStyle = registry.aimTarget ? '#ffd166' : 'rgba(255,255,255,0.45)';
+//     debugCtx.lineWidth = 1.5;
+//     debugCtx.beginPath();
+//     debugCtx.arc(cxMid, cyMid, 4, 0, Math.PI * 2);
+//     debugCtx.stroke();
+
+//     if (!DEBUG_CONFIG.enabled) return;
+
+//     debugCtx.save();
+//     debugCtx.font = '11px monospace';
+
+//     // 1. Aim Raycast Target ID readout right beside reticle
+//     if (registry.aimTarget) {
+//         const t = registry.aimTarget;
+//         const label = t.itemType ? `ITEM #${t.id}: ${t.itemType} (${t.dist.toFixed(1)}m) [Tap E: Stow | Hold E: Equip]` : `ENTITY #${t.id} (${t.dist.toFixed(1)}m)`;
+//         debugCtx.fillStyle = '#ffd166';
+//         debugCtx.fillText(label, cxMid + 12, cyMid + 4);
+//     }
+
+//     // 2. Shot Bolt Tracers (1.5s lifetime)
+//     const now = performance.now();
+//     registry.shotTracers = registry.shotTracers.filter(tr => tr.expires > now);
+//     for (const tr of registry.shotTracers) {
+//         const s = projectToScreen(tr.start[0], tr.start[1], tr.start[2], camera, debugCanvas);
+//         const e = projectToScreen(tr.end[0], tr.end[1], tr.end[2], camera, debugCanvas);
+//         if (s && e) {
+//             debugCtx.strokeStyle = tr.hit ? '#ff4d6d' : '#00ffcc';
+//             debugCtx.lineWidth = 2;
+//             debugCtx.beginPath();
+//             debugCtx.moveTo(s.x, s.y);
+//             debugCtx.lineTo(e.x, e.y);
+//             debugCtx.stroke();
+//         }
+//     }
+
+//     // 3. Entity floating labels (indicating [CULLED] if outside camera chunk radius)
+//     const camCx = Math.floor(camera.position.x / CHUNK_SIZE);
+//     const camCz = Math.floor(camera.position.z / CHUNK_SIZE);
+
+//     for (const id of Object.keys(registry.posX)) {
+//         if (registry.kind[id] === 'item' && registry.itemState[id] !== 'world') continue;
+//         const x = registry.posX[id];
+//         const y = registry.posY[id];
+//         const z = registry.posZ[id];
+//         const inRange = Math.abs(Math.floor(x / CHUNK_SIZE) - camCx) <= VIEW_RADIUS && Math.abs(Math.floor(z / CHUNK_SIZE) - camCz) <= VIEW_RADIUS;
+
+//         const scr = projectToScreen(x, y + (registry.kind[id] === 'item' ? 0.45 : 2.0), z, camera, debugCanvas);
+//         if (scr) {
+//             const name = registry.kind[id] === 'item' ? registry.itemType[id] : `#${id}`;
+//             debugCtx.fillStyle = inRange ? '#ffffff' : 'rgba(255,255,255,0.4)';
+//             debugCtx.fillText(`${name}${inRange ? '' : ' [CULLED]'}`, scr.x - 24, scr.y);
+//         }
+//     }
+
+//     // 4. Top-left telemetry HUD
+//     const lid = registry.localId;
+//     const heldId = lid ? registry.heldItem[lid] : null;
+//     const invCount = lid && registry.inventory[lid] ? registry.inventory[lid].length : 0;
+//     const shotInfo = registry.lastShot
+//         ? (registry.lastShot.hitId ? `HIT #${registry.lastShot.hitId} @ ${registry.lastShot.dist}m` : `MISS (${registry.lastShot.dist}m)`)
+//         : 'None';
+
+//     const rs = registry.renderStats || { drawCalls: 0, triangles: 0, instancedTrees: 0, culledObjects: 0 };
+//     const lines = [
+//         `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
+//         `GPU: ${rs.drawCalls} DrawCalls | ${rs.triangles} Tris | ${rs.instancedProps} InstTrees | ${rs.culledObjects} Culled`,
+//         `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
+//         `Last Shot: ${shotInfo} | Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop`
+//     ];
+
+//     // const lines = [
+//     //     `[3D DEBUG ${DEBUG_CONFIG.toggleKey}: ON | VPAD F4] FPS: ${registry.fps} | Ping: ${registry.pingMs}ms`,
+//     //     `Cam Chunk: [${camCx}, ${camCz}] | Held: ${heldId ? `#${heldId} (${registry.itemType[heldId]})` : 'Empty'} | Inv: ${invCount}`,
+//     //     `Last Shot: ${shotInfo}`,
+//     //     `Controls: Tap E/△=Stow | Hold E/△=Equip | Hold F/□=Drop | Click/R2=Fire`
+//     // ];
+
+//     debugCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+//     debugCtx.fillRect(8, 8, 435, lines.length * 16 + 8);
+//     debugCtx.fillStyle = '#00ffcc';
+//     lines.forEach((line, i) => debugCtx.fillText(line, 14, 22 + i * 16));
+
+//     debugCtx.restore();
+// }

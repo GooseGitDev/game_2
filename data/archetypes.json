@@ -1,0 +1,173 @@
+{
+	"archetypes": [
+		{
+			"id": 0,
+			"key": "null_archetype",
+			"taxonomy": ["None"],
+			"flags": 0,
+			"radius": 0.1,
+			"halfHeight": 0.1,
+			"moveSpeed": 0.0,
+			"mass": 1.0,
+			"containerSlots": 0,
+			"visual": { "shape": "none", "color": "#000000" },
+			"sockets": []
+		},
+		{
+			"id": 1,
+			"key": "humanoid_imperial_male",
+			"taxonomy": ["Animalia", "Chordata", "Homo", "Imperial", "Male", "Adult"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_PHYSICS", "FLAG_RENDERABLE", "FLAG_ANATOMY", "FLAG_CONTAINER"],
+			"radius": 0.38,
+			"halfHeight": 0.9,
+			"moveSpeed": 5.5,
+			"mass": 80.0,
+			"containerSlots": 24,
+			"visual": { "shape": "rigged", "color": "#c99e7a", "accent": "#4a5d4e" },
+			"sockets": [
+				{ "idx": 0, "name": "pelvis", "parent": -1, "offset": [0.0, 0.95, 0.0], "size": [0.28, 0.22, 0.20], "hp": 120, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "greaves" },
+				{ "idx": 1, "name": "torso", "parent": 0, "offset": [0.0, 0.32, 0.0], "size": [0.34, 0.44, 0.22], "hp": 150, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "cuirass" },
+				{ "idx": 2, "name": "head", "parent": 1, "offset": [0.0, 0.36, 0.0], "size": [0.20, 0.24, 0.22], "hp": 85, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "helmet" },
+				{ "idx": 3, "name": "arm_l", "parent": 1, "offset": [-0.26, 0.18, 0.0], "size": [0.12, 0.54, 0.12], "hp": 80, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "pauldron_l" },
+				{ "idx": 4, "name": "hand_l", "parent": 3, "offset": [0.0, -0.32, 0.0], "size": [0.09, 0.14, 0.09], "hp": 60, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "offhand" },
+				{ "idx": 5, "name": "arm_r", "parent": 1, "offset": [0.26, 0.18, 0.0], "size": [0.12, 0.54, 0.12], "hp": 80, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "pauldron_r" },
+				{ "idx": 6, "name": "hand_r", "parent": 5, "offset": [0.0, -0.32, 0.0], "size": [0.09, 0.14, 0.09], "hp": 60, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "mainhand" },
+				{ "idx": 7, "name": "leg_l", "parent": 0, "offset": [-0.13, -0.45, 0.0], "size": [0.14, 0.78, 0.14], "hp": 100, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "boots_l" },
+				{ "idx": 8, "name": "leg_r", "parent": 0, "offset": [0.13, -0.45, 0.0], "size": [0.14, 0.78, 0.14], "hp": 100, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "boots_r" },
+				{ "idx": 9, "name": "back", "parent": 1, "offset": [0.0, 0.08, -0.16], "size": [0.26, 0.34, 0.14], "hp": 100, "flags": [], "equipSlot": "backpack" }
+			]
+		},
+		{
+			"id": 2,
+			"key": "xeno_tristalker_quadarm",
+			"taxonomy": ["Xenozoa", "Polycephala", "Tristalker", "Ashborn", "Neuter", "Apex"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_PHYSICS", "FLAG_RENDERABLE", "FLAG_ANATOMY", "FLAG_AI_AGENT", "FLAG_CONTAINER"],
+			"radius": 0.52,
+			"halfHeight": 1.15,
+			"moveSpeed": 6.4,
+			"mass": 145.0,
+			"containerSlots": 16,
+			"visual": { "shape": "rigged", "color": "#4b384c", "accent": "#b84a39" },
+			"sockets": [
+				{ "idx": 0, "name": "thorax_lower", "parent": -1, "offset": [0.0, 1.05, 0.0], "size": [0.36, 0.30, 0.32], "hp": 180, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "none" },
+				{ "idx": 1, "name": "thorax_upper", "parent": 0, "offset": [0.0, 0.42, 0.0], "size": [0.44, 0.48, 0.34], "hp": 220, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "cuirass" },
+				{ "idx": 2, "name": "head_center", "parent": 1, "offset": [0.0, 0.42, 0.06], "size": [0.18, 0.24, 0.22], "hp": 90, "flags": [], "equipSlot": "helmet" },
+				{ "idx": 3, "name": "head_left", "parent": 1, "offset": [-0.24, 0.36, 0.02], "size": [0.15, 0.20, 0.18], "hp": 75, "flags": [], "equipSlot": "none" },
+				{ "idx": 4, "name": "head_right", "parent": 1, "offset": [0.24, 0.36, 0.02], "size": [0.15, 0.20, 0.18], "hp": 75, "flags": [], "equipSlot": "none" },
+				{ "idx": 5, "name": "upper_arm_l", "parent": 1, "offset": [-0.34, 0.24, 0.05], "size": [0.13, 0.62, 0.13], "hp": 110, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "offhand" },
+				{ "idx": 6, "name": "upper_arm_r", "parent": 1, "offset": [0.34, 0.24, 0.05], "size": [0.13, 0.62, 0.13], "hp": 110, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "mainhand" },
+				{ "idx": 7, "name": "lower_arm_l", "parent": 0, "offset": [-0.30, 0.12, 0.08], "size": [0.11, 0.54, 0.11], "hp": 95, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "none" },
+				{ "idx": 8, "name": "lower_arm_r", "parent": 0, "offset": [0.30, 0.12, 0.08], "size": [0.11, 0.54, 0.11], "hp": 95, "flags": ["LIMB_FLAG_MANIPULATOR"], "equipSlot": "none" },
+				{ "idx": 9, "name": "leg_l", "parent": 0, "offset": [-0.20, -0.52, 0.0], "size": [0.18, 0.88, 0.18], "hp": 140, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" },
+				{ "idx": 10, "name": "leg_r", "parent": 0, "offset": [0.20, -0.52, 0.0], "size": [0.18, 0.88, 0.18], "hp": 140, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" }
+			]
+		},
+		{
+			"id": 3,
+			"key": "fauna_ash_hound",
+			"taxonomy": ["Animalia", "Chordata", "Canis", "AshHound", "Wild", "Adult"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_PHYSICS", "FLAG_RENDERABLE", "FLAG_ANATOMY", "FLAG_AI_AGENT", "FLAG_CONTAINER"],
+			"radius": 0.42,
+			"halfHeight": 0.48,
+			"moveSpeed": 7.8,
+			"mass": 48.0,
+			"containerSlots": 6,
+			"visual": { "shape": "rigged", "color": "#5b534c", "accent": "#8c3b2b" },
+			"sockets": [
+				{ "idx": 0, "name": "spine", "parent": -1, "offset": [0.0, 0.55, 0.0], "size": [0.28, 0.26, 0.78], "hp": 95, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "none" },
+				{ "idx": 1, "name": "skull", "parent": 0, "offset": [0.0, 0.14, 0.48], "size": [0.20, 0.20, 0.28], "hp": 60, "flags": ["LIMB_FLAG_VITAL", "LIMB_FLAG_MANIPULATOR"], "equipSlot": "none" },
+				{ "idx": 2, "name": "leg_fl", "parent": 0, "offset": [-0.16, -0.28, 0.30], "size": [0.10, 0.48, 0.10], "hp": 55, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" },
+				{ "idx": 3, "name": "leg_fr", "parent": 0, "offset": [0.16, -0.28, 0.30], "size": [0.10, 0.48, 0.10], "hp": 55, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" },
+				{ "idx": 4, "name": "leg_bl", "parent": 0, "offset": [-0.16, -0.28, -0.30], "size": [0.11, 0.48, 0.11], "hp": 55, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" },
+				{ "idx": 5, "name": "leg_br", "parent": 0, "offset": [0.16, -0.28, -0.30], "size": [0.11, 0.48, 0.11], "hp": 55, "flags": ["LIMB_FLAG_LOCOMOTION"], "equipSlot": "none" }
+			]
+		},
+		{
+			"id": 4,
+			"key": "flora_ash_pine",
+			"taxonomy": ["Plantae", "Pinophyta", "Pinus", "AshPine", "Static", "Mature"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_RENDERABLE", "FLAG_ANATOMY", "FLAG_PROMOTED"],
+			"radius": 0.45,
+			"halfHeight": 3.5,
+			"moveSpeed": 0.0,
+			"mass": 900.0,
+			"containerSlots": 0,
+			"visual": { "shape": "tree_conifer", "color": "#4c3b2b", "accent": "#2f4f3a" },
+			"sockets": [
+				{ "idx": 0, "name": "trunk", "parent": -1, "offset": [0.0, 3.5, 0.0], "size": [0.65, 7.0, 0.65], "hp": 250, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "none" }
+			]
+		},
+		{
+			"id": 5,
+			"key": "mineral_iron_vein",
+			"taxonomy": ["Mineralia", "Silicate", "Ferrum", "IronOre", "Node", "Rich"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_RENDERABLE", "FLAG_ANATOMY", "FLAG_PROMOTED"],
+			"radius": 0.65,
+			"halfHeight": 0.6,
+			"moveSpeed": 0.0,
+			"mass": 1500.0,
+			"containerSlots": 0,
+			"visual": { "shape": "boulder_ore", "color": "#55585c", "accent": "#8a4b32" },
+			"sockets": [
+				{ "idx": 0, "name": "core", "parent": -1, "offset": [0.0, 0.55, 0.0], "size": [1.2, 1.1, 1.2], "hp": 300, "flags": ["LIMB_FLAG_VITAL"], "equipSlot": "none" }
+			]
+		},
+		{
+			"id": 6,
+			"key": "item_iron_broadsword",
+			"taxonomy": ["Artifacta", "Weapon", "Blade", "Broadsword", "Iron", "Standard"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_RENDERABLE", "FLAG_ITEM"],
+			"radius": 0.15,
+			"halfHeight": 0.55,
+			"moveSpeed": 0.0,
+			"mass": 2.4,
+			"containerSlots": 0,
+			"equipSlot": "mainhand",
+			"damage": 28.0,
+			"visual": { "shape": "sword", "color": "#9aa3ad", "accent": "#5c3c24" },
+			"sockets": []
+		},
+		{
+			"id": 7,
+			"key": "item_chitin_cuirass",
+			"taxonomy": ["Artifacta", "Armor", "Torso", "Cuirass", "Chitin", "Standard"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_RENDERABLE", "FLAG_ITEM"],
+			"radius": 0.25,
+			"halfHeight": 0.28,
+			"moveSpeed": 0.0,
+			"mass": 6.5,
+			"containerSlots": 0,
+			"equipSlot": "cuirass",
+			"armor": 22.0,
+			"visual": { "shape": "cuirass", "color": "#7c6548", "accent": "#3e3224" },
+			"sockets": []
+		},
+		{
+			"id": 8,
+			"key": "item_leather_backpack",
+			"taxonomy": ["Artifacta", "Container", "Pack", "Backpack", "Leather", "Standard"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_RENDERABLE", "FLAG_ITEM", "FLAG_CONTAINER"],
+			"radius": 0.22,
+			"halfHeight": 0.26,
+			"moveSpeed": 0.0,
+			"mass": 1.8,
+			"containerSlots": 20,
+			"equipSlot": "backpack",
+			"visual": { "shape": "backpack", "color": "#6b4423", "accent": "#b5945b" },
+			"sockets": []
+		},
+		{
+			"id": 9,
+			"key": "container_wooden_chest",
+			"taxonomy": ["Artifacta", "Container", "Storage", "Chest", "Oak", "Reinforced"],
+			"flags": ["FLAG_ACTIVE", "FLAG_TRANSFORM", "FLAG_PHYSICS", "FLAG_RENDERABLE", "FLAG_CONTAINER"],
+			"radius": 0.55,
+			"halfHeight": 0.4,
+			"moveSpeed": 0.0,
+			"mass": 45.0,
+			"containerSlots": 40,
+			"visual": { "shape": "chest", "color": "#5e3d22", "accent": "#4a4e54" },
+			"sockets": []
+		}
+	]
+}

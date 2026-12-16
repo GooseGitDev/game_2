@@ -1,6 +1,187 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+	<link rel="icon" href="data:,">
+	<title>game_2</title>
+	<style>
+		* {
+			box-sizing: border-box;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
+		}
+		html, body {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			overscroll-behavior: none;
+			touch-action: none;
+			background: #0b0d10;
+			color: #d8dee9;
+			font-family: monospace;
+		}
+		#engine-viewport {
+			position: fixed;
+			inset: 0;
+			width: 100vw;
+			height: 100vh;
+			z-index: 1;
+		}
+		#game-canvas {
+			display: block;
+			width: 100%;
+			height: 100%;
+			outline: none;
+		}
+		#hud-layer {
+			position: fixed;
+			inset: 0;
+			z-index: 10;
+			pointer-events: none;
+		}
+		#crosshair {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: 6px;
+			height: 6px;
+			margin: -3px 0 0 -3px;
+			border: 1px solid rgba(235, 240, 245, 0.75);
+			border-radius: 50%;
+		}
+		#status-banner {
+			position: absolute;
+			top: 10px;
+			left: 50%;
+			transform: translateX(-50%);
+			padding: 4px 10px;
+			background: rgba(10, 12, 16, 0.72);
+			border: 1px solid rgba(255, 255, 255, 0.14);
+			font-size: 12px;
+			letter-spacing: 0.5px;
+		}
+		#mobile-controls-mount {
+			position: fixed;
+			inset: 0;
+			z-index: 20;
+			pointer-events: none;
+		}
+		#debug-hub-mount {
+			position: fixed;
+			top: 10px;
+			right: 10px;
+			z-index: 30;
+			pointer-events: auto;
+		}
+	</style>
+	<script>
+		const im = document.createElement('script');
+		im.type = 'importmap';
+		const base = 'https://cdn.' + 'jsdelivr.net/npm/three@0.170.0/';
+		im.textContent = JSON.stringify({
+			imports: {
+				'three': base + 'build/three.module.js',
+				'three/addons/': base + 'examples/jsm/'
+			}
+		});
+		document.currentScript.after(im);
+	</script>
+</head>
+<body>
+	<div id="engine-viewport">
+		<canvas id="game-canvas" tabindex="0"></canvas>
+	</div>
+
+	<div id="hud-layer">
+		<div id="crosshair"></div>
+		<div id="status-banner">INITIALIZING ENGINE...</div>
+	</div>
+
+	<div id="mobile-controls-mount"></div>
+	<div id="debug-hub-mount"></div>
+
+	<script>
+		(function bridgeAuthSession() {
+			function extractSupabaseJwt() {
+				const params = new URLSearchParams(window.location.search);
+				if (params.get("token")) return params.get("token");
+
+				if (window.location.hash) {
+					const hashParams = new URLSearchParams(window.location.hash.substring(1));
+					if (hashParams.get("token")) return hashParams.get("token");
+					if (hashParams.get("access_token")) return hashParams.get("access_token");
+				}
+
+
+				const directKeys = ["supabase_jwt", "sb_access_token", "access_token"];
+				for (const k of directKeys) {
+					const v = sessionStorage.getItem(k) || localStorage.getItem(k);
+					if (v) return v;
+				}
+
+				for (let i = 0; i !== localStorage.length; i++) {
+					const key = localStorage.key(i);
+					if (key && key.startsWith("sb-") && key.endsWith("-auth-token")) {
+						try {
+							const parsed = JSON.parse(localStorage.getItem(key) || "{}");
+							if (parsed && parsed.access_token) return parsed.access_token;
+						} catch (_) {}
+					}
+				}
+
+				let guestId = sessionStorage.getItem("game2_guest_id");
+				if (!guestId) {
+					guestId = "dev:guest_" + Math.random().toString(36).substring(2, 9);
+					sessionStorage.setItem("game2_guest_id", guestId);
+				}
+				return guestId;
+			}
+
+			const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+			window.GAME2_AUTH = Object.freeze({
+				jwt: extractSupabaseJwt(),
+				wsUrl: `${proto}//${window.location.host}/ws/game_2`,
+				supabaseUrl: "{{ supabase_url }}",
+				supabaseAnonKey: "{{ supabase_anon_key }}"
+			});
+		})();
+	</script>
+
+	<script type="module" src="/static/js/app/mainClient.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<template>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Game 2 - 3D Engine</title>
@@ -128,3 +309,6 @@
 
 </body>
 </html>
+
+
+</template>
