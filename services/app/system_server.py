@@ -52,6 +52,9 @@ class SystemServer:
 		self.attack_cooldown = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint16)
 		self.swing_timer = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint8)
 		self.hit_react_timer = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint8)
+
+		self.bow_draw_ticks = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint16)
+
 		self.ai_target = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint32)
 		self.ai_home_pos = np.zeros((CFG.MAX_ENTITIES, 3), dtype=np.float64)
 
@@ -81,6 +84,107 @@ class SystemServer:
 		if fac_a >= 0 and fc > fac_a and fac_b >= 0 and fc > fac_b:
 			return int(self.schema.faction_relations[fac_a, fac_b])
 		return 0
+
+	def get_equipped_bow_aid(self, idx: int) -> int:
+		aid = int(self.entities.archetype_id[idx])
+		scount = int(self.schema.socket_count[aid])
+		bow_aid = self.schema.key_to_id.get("item_hunting_bow", 13)
+		for s in range(scount):
+			eq_h = int(self.entities.equipped_entity[idx, s])
+			if eq_h != CFG.NULL_ENTITY:
+				eq_idx = self.entities.resolve_index(eq_h)
+				if eq_idx != 0 and int(self.entities.archetype_id[eq_idx]) == bow_aid:
+					return bow_aid
+		return 0
+
+	def _pop_one_arrow_handle(self, actor_idx: int, actor_handle: int) -> int:
+		arrow_aid = self.schema.key_to_id.get("item_iron_arrow", 14)
+		quiver_aid = self.schema.key_to_id.get("item_leather_quiver", 15)
+
+		aid = int(self.entities.archetype_id[actor_idx])
+		scount = int(self.schema.socket_count[aid])
+		quiver_handle = CFG.NULL_ENTITY
+		for s in range(scount):
+			eq_h = int(self.entities.equipped_entity[actor_idx, s])
+			if eq_h != CFG.NULL_ENTITY:
+				eq_idx = self.entities.resolve_index(eq_h)
+				if eq_idx != 0 and int(self.entities.archetype_id[eq_idx]) == quiver_aid:
+					quiver_handle = eq_h
+					break
+
+		for idx in range(1, self.entities.high_water_mark):
+			if (int(self.entities.flags[idx]) & CFG.FLAG_ACTIVE) == 0:
+				continue
+			if int(self.entities.archetype_id[idx]) != arrow_aid:
+				continue
+			p_cont = int(self.entities.parent_container[idx])
+			if (quiver_handle != CFG.NULL_ENTITY and p_cont == quiver_handle) or p_cont == actor_handle:
+				ah = self.entities.make_handle(idx)
+				self.entities.remove_from_container(ah)
+				return ah
+		return CFG.NULL_ENTITY
+
+	def update_bow_action(self, idx: int, holding_primary: bool) -> bool:
+		"""Handles click-and-hold bow draw and release-to-fire. Returns True if bow handled the input."""
+		bow_aid = self.get_equipped_bow_aid(idx)
+		if bow_aid == 0:
+			if self.bow_draw_ticks[idx] > 0:
+				self.bow_draw_ticks[idx] = 0
+				self.entities.flags[idx] = int(self.entities.flags[idx]) & ~CFG.FLAG_DRAWING_BOW
+				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS, persist=False)
+			return False
+
+		flags = int(self.entities.flags[idx])
+		if (flags & CFG.FLAG_ACTIVE) == 0 or (flags & CFG.FLAG_DEAD) != 0:
+			return True
+
+		if holding_primary:
+			if self.bow_draw_ticks[idx] == 0:
+				self.entities.flags[idx] = flags | CFG.FLAG_DRAWING_BOW
+				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS, persist=False)
+			if 24 > self.bow_draw_ticks[idx]:
+				self.bow_draw_ticks[idx] += 1
+			return True
+
+		drawn = int(self.bow_draw_ticks[idx])
+		if drawn > 0:
+			self.bow_draw_ticks[idx] = 0
+			self.entities.flags[idx] = flags & ~CFG.FLAG_DRAWING_BOW
+			self.entities.mark_dirty(idx, CFG.DELTA_FLAGS, persist=False)
+
+			attacker_handle = self.entities.make_handle(idx)
+			ah = self._pop_one_arrow_handle(idx, attacker_handle) if drawn >= 3 else CFG.NULL_ENTITY
+			if ah != CFG.NULL_ENTITY:
+				a_idx = self.entities.resolve_index(ah)
+				if a_idx != 0:
+					draw_ratio = min(1.0, drawn / 20.0)
+					launch_speed = 15.0 + draw_ratio * 31.0
+
+					yaw = float(self.entities.yaw_pitch[idx, 0])
+					pitch = float(self.entities.yaw_pitch[idx, 1])
+					cos_p = math.cos(pitch)
+					dx = -math.sin(yaw) * cos_p
+					dy = math.sin(pitch)
+					dz = -math.cos(yaw) * cos_p
+
+					ox = float(self.entities.pos[idx, 0]) + dx * 0.65
+					oy = float(self.entities.pos[idx, 1]) + float(self.entities.bounds[idx, 1]) * 1.45 + dy * 0.45
+					oz = float(self.entities.pos[idx, 2]) + dz * 0.65
+
+					self.entities.pos[a_idx, 0] = ox
+					self.entities.pos[a_idx, 1] = oy
+					self.entities.pos[a_idx, 2] = oz
+					self.entities.vel[a_idx, 0] = dx * launch_speed
+					self.entities.vel[a_idx, 1] = dy * launch_speed
+					self.entities.vel[a_idx, 2] = dz * launch_speed
+					self.entities.stuck_target_handle[a_idx] = attacker_handle
+					self.entities.flags[a_idx] = (int(self.entities.flags[a_idx]) | CFG.FLAG_RENDERABLE | CFG.FLAG_TRANSFORM | CFG.FLAG_PHYSICS | CFG.FLAG_PROJECTILE | CFG.FLAG_DIRTY_NET) & 0xFFFFFFFF
+					self.entities.set_direction_quaternion(a_idx, dx, dy, dz)
+					self.entities.mark_dirty(a_idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=False)
+					self.emit_stimulus(STIM_SOUND, attacker_handle, ox, oy, oz, 14.0)
+		return True
+
+
 
 	def perform_primary_attack(self, attacker_idx: int) -> Optional[int]:
 		"""Executes a forward melee/tool strike from attacker_idx, returning hit EntityHandle or None."""

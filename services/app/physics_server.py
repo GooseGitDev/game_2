@@ -100,7 +100,7 @@ class PhysicsServer:
 
 
 	def step(self, dt: float) -> None:
-		"""Advances gravity, velocity integration, terrain heightmap grounding, and entity separation."""
+		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, and entity separation."""
 		hwm = self.entities.high_water_mark
 		flags_arr = self.entities.flags
 		pos_arr = self.entities.pos
@@ -110,18 +110,106 @@ class PhysicsServer:
 
 		for idx in range(1, hwm):
 			f = int(flags_arr[idx])
-			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_PHYSICS) == 0:
+			if (f & CFG.FLAG_ACTIVE) == 0:
 				continue
-			if int(parent_arr[idx]) != CFG.NULL_ENTITY:
+
+			is_proj = (f & CFG.FLAG_PROJECTILE) != 0
+			stuck_h = int(self.entities.stuck_target_handle[idx])
+
+			# Embedded arrow attached to a living or dead body
+			if not is_proj and stuck_h != CFG.NULL_ENTITY:
+				t_idx = self.entities.resolve_index(stuck_h)
+				if t_idx != 0 and (int(flags_arr[t_idx]) & CFG.FLAG_ACTIVE) != 0:
+					pos_arr[idx, 0] = float(pos_arr[t_idx, 0]) + float(self.entities.stuck_local_offset[idx, 0])
+					pos_arr[idx, 1] = float(pos_arr[t_idx, 1]) + float(self.entities.stuck_local_offset[idx, 1])
+					pos_arr[idx, 2] = float(pos_arr[t_idx, 2]) + float(self.entities.stuck_local_offset[idx, 2])
+					self.entities.mark_dirty(idx, CFG.DELTA_POS, persist=False)
+				else:
+					self.entities.stuck_target_handle[idx] = CFG.NULL_ENTITY
+					ground_y = self.world.sample_height_exact(float(pos_arr[idx, 0]), float(pos_arr[idx, 2]))
+					pos_arr[idx, 1] = ground_y + 0.12
+					self.entities.mark_dirty(idx, CFG.DELTA_POS, persist=False)
 				continue
+
+			if (f & CFG.FLAG_PHYSICS) == 0 or int(parent_arr[idx]) != CFG.NULL_ENTITY:
+				continue
+
+			old_x = float(pos_arr[idx, 0])
+			old_y = float(pos_arr[idx, 1])
+			old_z = float(pos_arr[idx, 2])
 
 			vx = float(vel_arr[idx, 0])
 			vy = float(vel_arr[idx, 1]) + CFG.GRAVITY * dt
 			vz = float(vel_arr[idx, 2])
 
-			next_x = float(pos_arr[idx, 0]) + vx * dt
-			next_y = float(pos_arr[idx, 1]) + vy * dt
-			next_z = float(pos_arr[idx, 2]) + vz * dt
+			next_x = old_x + vx * dt
+			next_y = old_y + vy * dt
+			next_z = old_z + vz * dt
+
+			if is_proj:
+				seg_dx = next_x - old_x
+				seg_dy = next_y - old_y
+				seg_dz = next_z - old_z
+				seg_len = math.sqrt(seg_dx * seg_dx + seg_dy * seg_dy + seg_dz * seg_dz)
+				if seg_len > 0.0001:
+					self.entities.set_direction_quaternion(idx, seg_dx, seg_dy, seg_dz)
+					shooter_idx = self.entities.resolve_index(stuck_h) if stuck_h != CFG.NULL_ENTITY else 0
+					hit = self.raycast_entities(
+						(old_x, old_y, old_z),
+						(seg_dx / seg_len, seg_dy / seg_len, seg_dz / seg_len),
+						max_dist=seg_len + 0.15,
+						ignore_idx=shooter_idx
+					)
+					if hit is not None:
+						target_h, hit_dist, hit_socket = hit
+						t_idx = self.entities.resolve_index(target_h)
+						if t_idx != 0:
+							hit_x = old_x + (seg_dx / seg_len) * hit_dist
+							hit_y = old_y + (seg_dy / seg_len) * hit_dist
+							hit_z = old_z + (seg_dz / seg_len) * hit_dist
+
+							arrow_dmg = float(self.schema.damage[int(self.entities.archetype_id[idx])])
+							total_dmg = 34.0 + max(0.0, arrow_dmg)
+							self.entities.apply_limb_damage(target_h, hit_socket, total_dmg)
+
+							f &= ~CFG.FLAG_PROJECTILE
+							flags_arr[idx] = f
+							vel_arr[idx, 0] = 0.0
+							vel_arr[idx, 1] = 0.0
+							vel_arr[idx, 2] = 0.0
+							self.entities.stuck_target_handle[idx] = target_h
+							self.entities.stuck_socket_idx[idx] = hit_socket
+							self.entities.stuck_local_offset[idx, 0] = hit_x - float(pos_arr[t_idx, 0])
+							self.entities.stuck_local_offset[idx, 1] = hit_y - float(pos_arr[t_idx, 1])
+							self.entities.stuck_local_offset[idx, 2] = hit_z - float(pos_arr[t_idx, 2])
+							pos_arr[idx, 0] = hit_x
+							pos_arr[idx, 1] = hit_y
+							pos_arr[idx, 2] = hit_z
+							self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS, persist=False)
+							continue
+
+				ground_y = self.world.sample_height_exact(next_x, next_z)
+				if ground_y >= next_y:
+					f &= ~CFG.FLAG_PROJECTILE
+					flags_arr[idx] = f
+					pos_arr[idx, 0] = next_x
+					pos_arr[idx, 1] = ground_y + 0.12
+					pos_arr[idx, 2] = next_z
+					vel_arr[idx, 0] = 0.0
+					vel_arr[idx, 1] = 0.0
+					vel_arr[idx, 2] = 0.0
+					self.entities.stuck_target_handle[idx] = CFG.NULL_ENTITY
+					self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS, persist=False)
+					continue
+
+				pos_arr[idx, 0] = next_x
+				pos_arr[idx, 1] = next_y
+				pos_arr[idx, 2] = next_z
+				vel_arr[idx, 0] = vx
+				vel_arr[idx, 1] = vy
+				vel_arr[idx, 2] = vz
+				self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=False)
+				continue
 
 			was_grounded = (f & CFG.FLAG_GROUNDED) != 0
 			ground_y = self.world.sample_height_exact(next_x, next_z)

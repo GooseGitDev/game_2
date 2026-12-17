@@ -142,7 +142,12 @@ class SchemaRegistry:
 			self.move_speed[aid] = float(arch.get("moveSpeed", 0.0))
 			self.mass[aid] = float(arch.get("mass", 1.0))
 			self.container_slots[aid] = int(arch.get("containerSlots", 0))
-			self.equip_slot_id[aid] = EQUIP_SLOT_IDS.get(arch.get("equipSlot", "none"), 0)
+			raw_arch_eq = arch.get("equipSlotId", arch.get("equipSlot", 0))
+			if isinstance(raw_arch_eq, int):
+				self.equip_slot_id[aid] = raw_arch_eq
+			else:
+				self.equip_slot_id[aid] = EQUIP_SLOT_IDS.get(str(raw_arch_eq).lower(), 0)
+
 			self.damage[aid] = float(arch.get("damage", 0.0))
 			self.armor[aid] = float(arch.get("armor", 0.0))
 

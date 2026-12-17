@@ -198,8 +198,11 @@ class GameServer:
 				speed_mult = max(0.5, min(50.0, float(speed_deci) / 10.0))
 				head_rel = (float(head_i8) / 127.0) * 2.4
 				self.physics.apply_actor_input(p_idx, mx, my, yaw, pitch, buttons, seq, speed_mult, head_rel)
-				if (buttons & CFG.BTN_PRIMARY) != 0:
-					self.systems.perform_primary_attack(p_idx)
+				is_primary = (buttons & CFG.BTN_PRIMARY) != 0
+				if not self.systems.update_bow_action(p_idx, is_primary):
+					if is_primary:
+						self.systems.perform_primary_attack(p_idx)
+
 
 		elif opcode == CFG.OP_C_INTERACT and len(data) >= INTERACT_STRUCT.size:
 			_, _, mode, target_handle, cx, cz, obj_idx = INTERACT_STRUCT.unpack_from(data, 0)
@@ -223,6 +226,24 @@ class GameServer:
 					dy = self.world.sample_height_exact(dx, dz) + 0.08
 					self.entities.drop_item(p_handle, item_h, dx, dy, dz)
 
+		elif opcode == CFG.OP_C_DEBUG_SPAWN and len(data) >= 7:
+			_, _, spawn_aid = struct.unpack_from(LE + "BIH", data, 0)
+			if p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
+				yaw = float(self.entities.yaw_pitch[p_idx, 0])
+				sx = float(self.entities.pos[p_idx, 0]) - math.sin(yaw) * 2.2
+				sz = float(self.entities.pos[p_idx, 2]) - math.cos(yaw) * 2.2
+				sy = self.world.sample_height_exact(sx, sz) + 0.05
+				self.entities.spawn(
+					archetype_id=spawn_aid,
+					x=sx,
+					y=sy,
+					z=sz,
+					yaw=yaw + math.pi,
+					faction_id=2 if spawn_aid in (2, 3) else 1,
+					extra_flags=CFG.FLAG_DIRTY_NET
+				)
+
+
 		elif opcode == CFG.OP_C_PING and len(data) >= PING_STRUCT.size:
 			_, _, client_ms = PING_STRUCT.unpack_from(data, 0)
 			pong = self.network.build_pong_packet(self.systems.world_tick, client_ms)
@@ -243,7 +264,6 @@ class GameServer:
 		ay = float(self.entities.pos[actor_idx, 1])
 		az = float(self.entities.pos[actor_idx, 2])
 
-		# Promote dormant seed object if targeted
 		if target_handle == CFG.NULL_ENTITY and seed_obj_idx != 0xFFFF:
 			target_handle = self.world.promote_seed_object(cx, cz, seed_obj_idx)
 
@@ -256,12 +276,23 @@ class GameServer:
 			return
 
 		t_flags = int(self.entities.flags[t_idx])
-		# Pick up loose world item directly into actor inventory
+		# Pick up loose world item (including arrows stuck in terrain)
 		if (t_flags & CFG.FLAG_ITEM) != 0 and int(self.entities.parent_container[t_idx]) == CFG.NULL_ENTITY:
-			self.entities.insert_into_container(actor_handle, target_handle)
+			if (t_flags & CFG.FLAG_PROJECTILE) == 0 and int(self.entities.stuck_target_handle[t_idx]) == CFG.NULL_ENTITY:
+				self.entities.insert_into_container(actor_handle, target_handle)
+		elif (t_flags & CFG.FLAG_DEAD) != 0:
+			# Recover all arrows stuck inside this dead body
+			for a_idx in range(1, self.entities.high_water_mark):
+				if (int(self.entities.flags[a_idx]) & CFG.FLAG_ACTIVE) == 0:
+					continue
+				if int(self.entities.stuck_target_handle[a_idx]) == target_handle:
+					self.entities.stuck_target_handle[a_idx] = CFG.NULL_ENTITY
+					self.entities.stuck_socket_idx[a_idx] = -1
+					ah = self.entities.make_handle(a_idx)
+					self.entities.insert_into_container(actor_handle, ah)
 		elif action_type == 1:
-			# Harvest / strike promoted resource node
 			self.systems.perform_primary_attack(actor_idx)
+
 
 	def _handle_container_op(
 		self,

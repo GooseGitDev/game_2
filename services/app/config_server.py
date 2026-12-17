@@ -49,6 +49,8 @@ FLAG_CROUCHING: int = 1 << 20
 FLAG_PRONE: int = 1 << 21
 FLAG_SWINGING: int = 1 << 22
 FLAG_HIT_REACT: int = 1 << 23
+FLAG_DRAWING_BOW: int = 1 << 24
+FLAG_PROJECTILE: int = 1 << 25
 
 
 FLAG_GROUNDED: int = 0x00004000
@@ -88,6 +90,7 @@ OP_C_INTERACT: int = 0x03
 OP_C_CONTAINER_OP: int = 0x04
 OP_C_PING: int = 0x05
 OP_C_INVENTORY_ACTION: int = 0x05
+OP_C_DEBUG_SPAWN: int = 0x06
 
 # Server -> Client (0x80 - 0xFF)
 OP_S_WELCOME: int = 0x81

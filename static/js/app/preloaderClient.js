@@ -47,6 +47,12 @@ export class PreloaderClient {
 		items.push({ priority: 1, type: 'geom', key: 'geom_cranium', tags: ['procedural', 'anatomy'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_foot_wedge', tags: ['procedural', 'anatomy'] });
 
+        // Bow, arrow, quiver geometries
+		items.push({ priority: 1, type: 'geom', key: 'geom_bow', tags: ['procedural', 'item', 'weapon'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_arrow', tags: ['procedural', 'item', 'ammo'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_quiver', tags: ['procedural', 'item', 'container'] });
+
+
 		// Flora, mineral & equipment geometries
 		items.push({ priority: 1, type: 'geom', key: 'geom_tree_conifer', tags: ['procedural', 'flora', 'instanced'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_boulder_ore', tags: ['procedural', 'mineral', 'instanced'] });
@@ -216,6 +222,40 @@ export class PreloaderClient {
 			geo.computeVertexNormals();
 			return geo;
 		}
+
+		if (key === 'geom_bow') {
+			const upperLimb = new THREE.CylinderGeometry(0.014, 0.022, 0.62, 6);
+			upperLimb.rotateX(-0.26);
+			upperLimb.translate(0, 0.28, -0.08);
+			const lowerLimb = new THREE.CylinderGeometry(0.022, 0.014, 0.62, 6);
+			lowerLimb.rotateX(0.26);
+			lowerLimb.translate(0, -0.28, -0.08);
+			const stringGeo = new THREE.CylinderGeometry(0.004, 0.004, 1.14, 4);
+			stringGeo.translate(0, 0.0, 0.06);
+			return this._mergeSimpleGeometries([upperLimb, lowerLimb, stringGeo]);
+		}
+		if (key === 'geom_arrow') {
+			const shaft = new THREE.CylinderGeometry(0.007, 0.007, 0.78, 6);
+			shaft.rotateX(Math.PI * 0.5);
+			const head = new THREE.ConeGeometry(0.018, 0.08, 4);
+			head.rotateX(-Math.PI * 0.5);
+			head.translate(0, 0, -0.42);
+			const fletch = new THREE.BoxGeometry(0.045, 0.004, 0.11);
+			fletch.translate(0, 0, 0.33);
+			return this._mergeSimpleGeometries([shaft, head, fletch]);
+		}
+		if (key === 'geom_quiver') {
+			const tube = new THREE.CylinderGeometry(0.065, 0.05, 0.52, 8);
+			tube.rotateZ(0.38);
+			tube.translate(0.02, 0.04, 0.08);
+			const fletchTop = new THREE.ConeGeometry(0.055, 0.12, 6);
+			fletchTop.rotateZ(0.38);
+			fletchTop.translate(-0.09, 0.31, 0.08);
+			return this._mergeSimpleGeometries([tube, fletchTop]);
+		}
+
+
+
 		if (key === 'geom_sword') {
 			const hilt = new THREE.BoxGeometry(0.22, 0.035, 0.035);
 			hilt.translate(0, -0.09, -0.12);

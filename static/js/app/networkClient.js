@@ -152,6 +152,15 @@ export class NetworkClient {
 		this._sendBytes(this._invBuf);
 	}
 
+	sendDebugSpawn(archetypeId) {
+		const buf = new ArrayBuffer(7);
+		const v = new DataView(buf);
+		v.setUint8(0, CONFIG.OP_C_DEBUG_SPAWN);
+		v.setUint32(1, this.worldTick >>> 0, true);
+		v.setUint16(5, archetypeId & 0xFFFF, true);
+		this._sendBytes(buf);
+	}
+
 
 	sendContainerOp(subOp, itemHandle, targetContainer, targetSocket = CONFIG.INVALID_LIMB_INDEX) {
 		const v = this._containerView;

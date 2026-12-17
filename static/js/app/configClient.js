@@ -51,7 +51,8 @@ export const CONFIG = Object.freeze({
 	FLAG_PRONE: 1 << 21,
 	FLAG_SWINGING: 1 << 22,
 	FLAG_HIT_REACT: 1 << 23,
-
+    FLAG_DRAWING_BOW: 1 << 24,
+    FLAG_PROJECTILE: 1 << 25,
 
 	FLAG_GROUNDED: 0x00004000,
 
@@ -90,6 +91,7 @@ export const CONFIG = Object.freeze({
 	OP_C_CONTAINER_OP: 0x04,
 	OP_C_PING: 0x05,
     OP_C_INVENTORY_ACTION: 0x05,
+	OP_C_DEBUG_SPAWN: 0x06,
 
 	OP_S_WELCOME: 0x81,
 	OP_S_SNAPSHOT_DELTA: 0x82,

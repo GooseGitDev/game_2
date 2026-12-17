@@ -4,7 +4,9 @@
 			"id": 0,
 			"key": "null_archetype",
 			"name": "Null Entity",
-			"taxonomy": ["system"],
+			"taxonomy": [
+				"system"
+			],
 			"flags": 0,
 			"radius": 0.25,
 			"halfHeight": 0.25,
@@ -13,54 +15,372 @@
 			"equipSlotId": 0,
 			"damage": 0.0,
 			"armor": 0.0,
-			"visual": { "shape": "limb_box", "color": "#555555" },
+			"visual": {
+				"shape": "limb_box",
+				"color": "#555555"
+			},
 			"sockets": []
 		},
 		{
 			"id": 1,
 			"key": "humanoid_imperial_male",
 			"name": "Imperial Outlander (Male)",
-			"taxonomy": ["actor", "humanoid", "imperial", "male", "adult"],
-			"flags": 127,
+			"taxonomy": [
+				"actor",
+				"humanoid",
+				"imperial",
+				"male",
+				"adult"
+			],
+			"flags": 63,
 			"radius": 0.34,
-			"halfHeight": 0.90,
+			"halfHeight": 0.9,
 			"moveSpeed": 5.2,
 			"containerSlots": 16,
 			"equipSlotId": 0,
 			"damage": 10.0,
 			"armor": 0.0,
-			"visual": { "shape": "taper_limb", "color": "#b88b68", "accent": "#4a3b2c" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#b88b68",
+				"accent": "#4a3b2c"
+			},
 			"sockets": [
-				{ "name": "pelvis", "parent": -1, "maxHp": 90, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.92, 0.0], "size": [0.31, 0.16, 0.20] },
-				{ "name": "abdomen", "parent": 0, "maxHp": 95, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.16, 0.0], "size": [0.29, 0.18, 0.19] },
-				{ "name": "chest", "parent": 1, "maxHp": 120, "flags": 8, "equipSlot": 2, "shape": "torso_chest", "offset": [0.0, 0.23, 0.0], "size": [0.38, 0.28, 0.23] },
-				{ "name": "neck", "parent": 2, "maxHp": 55, "flags": 8, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, 0.20, 0.0], "size": [0.10, 0.08, 0.10] },
-				{ "name": "head", "parent": 3, "maxHp": 50, "flags": 8, "equipSlot": 1, "shape": "cranium", "offset": [0.0, 0.11, -0.01], "size": [0.19, 0.23, 0.21] },
-
-				{ "name": "upper_arm_l", "parent": 2, "maxHp": 65, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.205, 0.11, 0.0], "size": [0.11, 0.29, 0.11] },
-				{ "name": "forearm_l", "parent": 5, "maxHp": 55, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.28, 0.0], "size": [0.09, 0.26, 0.09] },
-				{ "name": "hand_l", "parent": 6, "maxHp": 40, "flags": 32, "equipSlot": 5, "shape": "taper_limb", "offset": [0.0, -0.25, 0.0], "size": [0.07, 0.13, 0.09] },
-
-				{ "name": "upper_arm_r", "parent": 2, "maxHp": 65, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.205, 0.11, 0.0], "size": [0.11, 0.29, 0.11] },
-				{ "name": "forearm_r", "parent": 8, "maxHp": 55, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.28, 0.0], "size": [0.09, 0.26, 0.09] },
-				{ "name": "hand_r", "parent": 9, "maxHp": 40, "flags": 32, "equipSlot": 4, "shape": "taper_limb", "offset": [0.0, -0.25, 0.0], "size": [0.07, 0.13, 0.09] },
-
-				{ "name": "thigh_l", "parent": 0, "maxHp": 80, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.105, -0.06, 0.0], "size": [0.145, 0.42, 0.15] },
-				{ "name": "shin_l", "parent": 11, "maxHp": 70, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.40, 0.0], "size": [0.11, 0.40, 0.115] },
-				{ "name": "foot_l", "parent": 12, "maxHp": 45, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.39, -0.04], "size": [0.095, 0.075, 0.22] },
-
-				{ "name": "thigh_r", "parent": 0, "maxHp": 80, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.105, -0.06, 0.0], "size": [0.145, 0.42, 0.15] },
-				{ "name": "shin_r", "parent": 14, "maxHp": 70, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.40, 0.0], "size": [0.11, 0.40, 0.115] },
-				{ "name": "foot_r", "parent": 15, "maxHp": 45, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.39, -0.04], "size": [0.095, 0.075, 0.22] },
-
-				{ "name": "back_mount", "parent": 2, "maxHp": 100, "flags": 0, "equipSlot": 3, "shape": "none", "offset": [0.0, 0.02, 0.14], "size": [0.0, 0.0, 0.0] }
+				{
+					"name": "pelvis",
+					"parent": -1,
+					"maxHp": 90,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.92,
+						0.0
+					],
+					"size": [
+						0.31,
+						0.16,
+						0.2
+					]
+				},
+				{
+					"name": "abdomen",
+					"parent": 0,
+					"maxHp": 95,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.16,
+						0.0
+					],
+					"size": [
+						0.29,
+						0.18,
+						0.19
+					]
+				},
+				{
+					"name": "chest",
+					"parent": 1,
+					"maxHp": 120,
+					"flags": 8,
+					"equipSlot": 2,
+					"shape": "torso_chest",
+					"offset": [
+						0.0,
+						0.23,
+						0.0
+					],
+					"size": [
+						0.38,
+						0.28,
+						0.23
+					]
+				},
+				{
+					"name": "neck",
+					"parent": 2,
+					"maxHp": 55,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						0.2,
+						0.0
+					],
+					"size": [
+						0.1,
+						0.08,
+						0.1
+					]
+				},
+				{
+					"name": "head",
+					"parent": 3,
+					"maxHp": 50,
+					"flags": 8,
+					"equipSlot": 1,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.11,
+						-0.01
+					],
+					"size": [
+						0.19,
+						0.23,
+						0.21
+					]
+				},
+				{
+					"name": "upper_arm_l",
+					"parent": 2,
+					"maxHp": 65,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.205,
+						0.11,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.29,
+						0.11
+					]
+				},
+				{
+					"name": "forearm_l",
+					"parent": 5,
+					"maxHp": 55,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.28,
+						0.0
+					],
+					"size": [
+						0.09,
+						0.26,
+						0.09
+					]
+				},
+				{
+					"name": "hand_l",
+					"parent": 6,
+					"maxHp": 40,
+					"flags": 32,
+					"equipSlot": 5,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.25,
+						0.0
+					],
+					"size": [
+						0.07,
+						0.13,
+						0.09
+					]
+				},
+				{
+					"name": "upper_arm_r",
+					"parent": 2,
+					"maxHp": 65,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.205,
+						0.11,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.29,
+						0.11
+					]
+				},
+				{
+					"name": "forearm_r",
+					"parent": 8,
+					"maxHp": 55,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.28,
+						0.0
+					],
+					"size": [
+						0.09,
+						0.26,
+						0.09
+					]
+				},
+				{
+					"name": "hand_r",
+					"parent": 9,
+					"maxHp": 40,
+					"flags": 32,
+					"equipSlot": 4,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.25,
+						0.0
+					],
+					"size": [
+						0.07,
+						0.13,
+						0.09
+					]
+				},
+				{
+					"name": "thigh_l",
+					"parent": 0,
+					"maxHp": 80,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.105,
+						-0.06,
+						0.0
+					],
+					"size": [
+						0.145,
+						0.42,
+						0.15
+					]
+				},
+				{
+					"name": "shin_l",
+					"parent": 11,
+					"maxHp": 70,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.4,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.4,
+						0.115
+					]
+				},
+				{
+					"name": "foot_l",
+					"parent": 12,
+					"maxHp": 45,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.39,
+						-0.04
+					],
+					"size": [
+						0.095,
+						0.075,
+						0.22
+					]
+				},
+				{
+					"name": "thigh_r",
+					"parent": 0,
+					"maxHp": 80,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.105,
+						-0.06,
+						0.0
+					],
+					"size": [
+						0.145,
+						0.42,
+						0.15
+					]
+				},
+				{
+					"name": "shin_r",
+					"parent": 14,
+					"maxHp": 70,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.4,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.4,
+						0.115
+					]
+				},
+				{
+					"name": "foot_r",
+					"parent": 15,
+					"maxHp": 45,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.39,
+						-0.04
+					],
+					"size": [
+						0.095,
+						0.075,
+						0.22
+					]
+				},
+				{
+					"name": "back_mount",
+					"parent": 2,
+					"maxHp": 100,
+					"flags": 0,
+					"equipSlot": 3,
+					"shape": "none",
+					"offset": [
+						0.0,
+						0.02,
+						0.14
+					],
+					"size": [
+						0.0,
+						0.0,
+						0.0
+					]
+				}
 			]
 		},
 		{
 			"id": 2,
 			"key": "xeno_tristalker_quadarm",
 			"name": "Tristalker Sentinel",
-			"taxonomy": ["actor", "xeno", "quadarm"],
+			"taxonomy": [
+				"actor",
+				"xeno",
+				"quadarm"
+			],
 			"flags": 191,
 			"radius": 0.48,
 			"halfHeight": 1.15,
@@ -69,26 +389,221 @@
 			"equipSlotId": 0,
 			"damage": 18.0,
 			"armor": 15.0,
-			"visual": { "shape": "taper_limb", "color": "#4b3859", "accent": "#8c4a6b" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#4b3859",
+				"accent": "#8c4a6b"
+			},
 			"sockets": [
-				{ "name": "pelvis", "parent": -1, "maxHp": 130, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 1.15, 0.0], "size": [0.42, 0.24, 0.30] },
-				{ "name": "thorax", "parent": 0, "maxHp": 160, "flags": 8, "equipSlot": 2, "shape": "torso_chest", "offset": [0.0, 0.36, 0.0], "size": [0.54, 0.44, 0.34] },
-				{ "name": "head_center", "parent": 1, "maxHp": 65, "flags": 8, "equipSlot": 1, "shape": "cranium", "offset": [0.0, 0.32, -0.04], "size": [0.22, 0.26, 0.24] },
-				{ "name": "head_left", "parent": 1, "maxHp": 55, "flags": 0, "equipSlot": 0, "shape": "cranium", "offset": [-0.22, 0.26, -0.02], "size": [0.18, 0.22, 0.20] },
-				{ "name": "head_right", "parent": 1, "maxHp": 55, "flags": 0, "equipSlot": 0, "shape": "cranium", "offset": [0.22, 0.26, -0.02], "size": [0.18, 0.22, 0.20] },
-				{ "name": "arm_ul", "parent": 1, "maxHp": 75, "flags": 32, "equipSlot": 5, "shape": "taper_limb", "offset": [-0.34, 0.16, 0.0], "size": [0.13, 0.65, 0.13] },
-				{ "name": "arm_ur", "parent": 1, "maxHp": 75, "flags": 32, "equipSlot": 4, "shape": "taper_limb", "offset": [0.34, 0.16, 0.0], "size": [0.13, 0.65, 0.13] },
-				{ "name": "arm_ll", "parent": 1, "maxHp": 70, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.32, -0.10, -0.06], "size": [0.11, 0.58, 0.11] },
-				{ "name": "arm_lr", "parent": 1, "maxHp": 70, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.32, -0.10, -0.06], "size": [0.11, 0.58, 0.11] },
-				{ "name": "leg_l", "parent": 0, "maxHp": 100, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.18, -0.52, 0.0], "size": [0.18, 0.95, 0.18] },
-				{ "name": "leg_r", "parent": 0, "maxHp": 100, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.18, -0.52, 0.0], "size": [0.18, 0.95, 0.18] }
+				{
+					"name": "pelvis",
+					"parent": -1,
+					"maxHp": 130,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						1.15,
+						0.0
+					],
+					"size": [
+						0.42,
+						0.24,
+						0.3
+					]
+				},
+				{
+					"name": "thorax",
+					"parent": 0,
+					"maxHp": 160,
+					"flags": 8,
+					"equipSlot": 2,
+					"shape": "torso_chest",
+					"offset": [
+						0.0,
+						0.36,
+						0.0
+					],
+					"size": [
+						0.54,
+						0.44,
+						0.34
+					]
+				},
+				{
+					"name": "head_center",
+					"parent": 1,
+					"maxHp": 65,
+					"flags": 8,
+					"equipSlot": 1,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.32,
+						-0.04
+					],
+					"size": [
+						0.22,
+						0.26,
+						0.24
+					]
+				},
+				{
+					"name": "head_left",
+					"parent": 1,
+					"maxHp": 55,
+					"flags": 0,
+					"equipSlot": 0,
+					"shape": "cranium",
+					"offset": [
+						-0.22,
+						0.26,
+						-0.02
+					],
+					"size": [
+						0.18,
+						0.22,
+						0.2
+					]
+				},
+				{
+					"name": "head_right",
+					"parent": 1,
+					"maxHp": 55,
+					"flags": 0,
+					"equipSlot": 0,
+					"shape": "cranium",
+					"offset": [
+						0.22,
+						0.26,
+						-0.02
+					],
+					"size": [
+						0.18,
+						0.22,
+						0.2
+					]
+				},
+				{
+					"name": "arm_ul",
+					"parent": 1,
+					"maxHp": 75,
+					"flags": 32,
+					"equipSlot": 5,
+					"shape": "taper_limb",
+					"offset": [
+						-0.34,
+						0.16,
+						0.0
+					],
+					"size": [
+						0.13,
+						0.65,
+						0.13
+					]
+				},
+				{
+					"name": "arm_ur",
+					"parent": 1,
+					"maxHp": 75,
+					"flags": 32,
+					"equipSlot": 4,
+					"shape": "taper_limb",
+					"offset": [
+						0.34,
+						0.16,
+						0.0
+					],
+					"size": [
+						0.13,
+						0.65,
+						0.13
+					]
+				},
+				{
+					"name": "arm_ll",
+					"parent": 1,
+					"maxHp": 70,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.32,
+						-0.1,
+						-0.06
+					],
+					"size": [
+						0.11,
+						0.58,
+						0.11
+					]
+				},
+				{
+					"name": "arm_lr",
+					"parent": 1,
+					"maxHp": 70,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.32,
+						-0.1,
+						-0.06
+					],
+					"size": [
+						0.11,
+						0.58,
+						0.11
+					]
+				},
+				{
+					"name": "leg_l",
+					"parent": 0,
+					"maxHp": 100,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.18,
+						-0.52,
+						0.0
+					],
+					"size": [
+						0.18,
+						0.95,
+						0.18
+					]
+				},
+				{
+					"name": "leg_r",
+					"parent": 0,
+					"maxHp": 100,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.18,
+						-0.52,
+						0.0
+					],
+					"size": [
+						0.18,
+						0.95,
+						0.18
+					]
+				}
 			]
 		},
 		{
 			"id": 3,
 			"key": "fauna_ash_hound",
 			"name": "Ashland Hound",
-			"taxonomy": ["actor", "fauna", "quadruped"],
+			"taxonomy": [
+				"actor",
+				"fauna",
+				"quadruped"
+			],
 			"flags": 191,
 			"radius": 0.42,
 			"halfHeight": 0.48,
@@ -97,58 +612,216 @@
 			"equipSlotId": 0,
 			"damage": 14.0,
 			"armor": 5.0,
-			"visual": { "shape": "taper_limb", "color": "#5c4d44", "accent": "#2b231f" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#5c4d44",
+				"accent": "#2b231f"
+			},
 			"sockets": [
-				{ "name": "spine", "parent": -1, "maxHp": 85, "flags": 8, "equipSlot": 0, "shape": "torso_chest", "offset": [0.0, 0.52, 0.0], "size": [0.30, 0.28, 0.78] },
-				{ "name": "head", "parent": 0, "maxHp": 45, "flags": 8, "equipSlot": 0, "shape": "cranium", "offset": [0.0, 0.14, -0.46], "size": [0.22, 0.22, 0.30] },
-				{ "name": "leg_fl", "parent": 0, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.14, -0.26, -0.28], "size": [0.10, 0.44, 0.10] },
-				{ "name": "leg_fr", "parent": 0, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.14, -0.26, -0.28], "size": [0.10, 0.44, 0.10] },
-				{ "name": "leg_bl", "parent": 0, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.14, -0.26, 0.28], "size": [0.11, 0.44, 0.11] },
-				{ "name": "leg_br", "parent": 0, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.14, -0.26, 0.28], "size": [0.11, 0.44, 0.11] }
+				{
+					"name": "spine",
+					"parent": -1,
+					"maxHp": 85,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_chest",
+					"offset": [
+						0.0,
+						0.52,
+						0.0
+					],
+					"size": [
+						0.3,
+						0.28,
+						0.78
+					]
+				},
+				{
+					"name": "head",
+					"parent": 0,
+					"maxHp": 45,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.14,
+						-0.46
+					],
+					"size": [
+						0.22,
+						0.22,
+						0.3
+					]
+				},
+				{
+					"name": "leg_fl",
+					"parent": 0,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.14,
+						-0.26,
+						-0.28
+					],
+					"size": [
+						0.1,
+						0.44,
+						0.1
+					]
+				},
+				{
+					"name": "leg_fr",
+					"parent": 0,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.14,
+						-0.26,
+						-0.28
+					],
+					"size": [
+						0.1,
+						0.44,
+						0.1
+					]
+				},
+				{
+					"name": "leg_bl",
+					"parent": 0,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.14,
+						-0.26,
+						0.28
+					],
+					"size": [
+						0.11,
+						0.44,
+						0.11
+					]
+				},
+				{
+					"name": "leg_br",
+					"parent": 0,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.14,
+						-0.26,
+						0.28
+					],
+					"size": [
+						0.11,
+						0.44,
+						0.11
+					]
+				}
 			]
 		},
 		{
 			"id": 4,
 			"key": "flora_ash_pine",
 			"name": "Ashland Conifer",
-			"taxonomy": ["flora", "resource", "wood"],
-			"flags": 17,
+			"taxonomy": [
+				"flora",
+				"resource",
+				"wood"
+			],
+			"flags": 27,
 			"radius": 0.45,
-			"halfHeight": 2.80,
+			"halfHeight": 2.8,
 			"moveSpeed": 0.0,
 			"containerSlots": 0,
 			"equipSlotId": 0,
 			"damage": 0.0,
 			"armor": 10.0,
-			"visual": { "shape": "tree_conifer", "color": "#2f4a28" },
+			"visual": {
+				"shape": "tree_conifer",
+				"color": "#2f4a28"
+			},
 			"sockets": [
-				{ "name": "trunk", "parent": -1, "maxHp": 120, "flags": 8, "equipSlot": 0, "shape": "tree_conifer", "offset": [0.0, 0.0, 0.0], "size": [1.0, 1.0, 1.0] }
+				{
+					"name": "trunk",
+					"parent": -1,
+					"maxHp": 120,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "tree_conifer",
+					"offset": [
+						0.0,
+						0.0,
+						0.0
+					],
+					"size": [
+						1.0,
+						1.0,
+						1.0
+					]
+				}
 			]
 		},
 		{
 			"id": 5,
 			"key": "mineral_iron_vein",
 			"name": "Iron Ore Outcrop",
-			"taxonomy": ["mineral", "resource", "ore"],
-			"flags": 17,
-			"radius": 0.70,
+			"taxonomy": [
+				"mineral",
+				"resource",
+				"ore"
+			],
+			"flags": 27,
+			"radius": 0.7,
 			"halfHeight": 0.55,
 			"moveSpeed": 0.0,
 			"containerSlots": 0,
 			"equipSlotId": 0,
 			"damage": 0.0,
 			"armor": 25.0,
-			"visual": { "shape": "boulder_ore", "color": "#695e58" },
+			"visual": {
+				"shape": "boulder_ore",
+				"color": "#695e58"
+			},
 			"sockets": [
-				{ "name": "node", "parent": -1, "maxHp": 150, "flags": 8, "equipSlot": 0, "shape": "boulder_ore", "offset": [0.0, 0.0, 0.0], "size": [1.0, 1.0, 1.0] }
+				{
+					"name": "node",
+					"parent": -1,
+					"maxHp": 150,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "boulder_ore",
+					"offset": [
+						0.0,
+						0.0,
+						0.0
+					],
+					"size": [
+						1.0,
+						1.0,
+						1.0
+					]
+				}
 			]
 		},
 		{
 			"id": 6,
 			"key": "item_iron_broadsword",
 			"name": "Iron Broadsword",
-			"taxonomy": ["item", "weapon", "melee"],
-			"flags": 263,
+			"taxonomy": [
+				"item",
+				"weapon",
+				"melee"
+			],
+			"flags": 79,
 			"radius": 0.25,
 			"halfHeight": 0.15,
 			"moveSpeed": 0.0,
@@ -156,31 +829,45 @@
 			"equipSlotId": 4,
 			"damage": 28.0,
 			"armor": 0.0,
-			"visual": { "shape": "sword", "color": "#b8c0c8" },
+			"visual": {
+				"shape": "sword",
+				"color": "#b8c0c8"
+			},
 			"sockets": []
 		},
 		{
 			"id": 7,
 			"key": "item_chitin_cuirass",
 			"name": "Chitin Cuirass",
-			"taxonomy": ["item", "armor", "torso"],
-			"flags": 263,
-			"radius": 0.30,
+			"taxonomy": [
+				"item",
+				"armor",
+				"torso"
+			],
+			"flags": 79,
+			"radius": 0.3,
 			"halfHeight": 0.25,
 			"moveSpeed": 0.0,
 			"containerSlots": 0,
 			"equipSlotId": 2,
 			"damage": 0.0,
 			"armor": 24.0,
-			"visual": { "shape": "cuirass", "color": "#7c583a" },
+			"visual": {
+				"shape": "cuirass",
+				"color": "#7c583a"
+			},
 			"sockets": []
 		},
 		{
 			"id": 8,
 			"key": "item_leather_backpack",
 			"name": "Traveler Backpack",
-			"taxonomy": ["item", "container", "back"],
-			"flags": 775,
+			"taxonomy": [
+				"item",
+				"container",
+				"back"
+			],
+			"flags": 111,
 			"radius": 0.28,
 			"halfHeight": 0.25,
 			"moveSpeed": 0.0,
@@ -188,15 +875,21 @@
 			"equipSlotId": 3,
 			"damage": 0.0,
 			"armor": 2.0,
-			"visual": { "shape": "backpack", "color": "#4f3a28" },
+			"visual": {
+				"shape": "backpack",
+				"color": "#4f3a28"
+			},
 			"sockets": []
 		},
 		{
 			"id": 9,
 			"key": "container_wooden_chest",
 			"name": "Reinforced Chest",
-			"taxonomy": ["container", "prop"],
-			"flags": 519,
+			"taxonomy": [
+				"container",
+				"prop"
+			],
+			"flags": 47,
 			"radius": 0.55,
 			"halfHeight": 0.35,
 			"moveSpeed": 0.0,
@@ -204,15 +897,24 @@
 			"equipSlotId": 0,
 			"damage": 0.0,
 			"armor": 15.0,
-			"visual": { "shape": "chest", "color": "#614429" },
+			"visual": {
+				"shape": "chest",
+				"color": "#614429"
+			},
 			"sockets": []
 		},
 		{
 			"id": 10,
 			"key": "humanoid_imperial_female",
 			"name": "Imperial Outlander (Female)",
-			"taxonomy": ["actor", "humanoid", "imperial", "female", "adult"],
-			"flags": 127,
+			"taxonomy": [
+				"actor",
+				"humanoid",
+				"imperial",
+				"female",
+				"adult"
+			],
+			"flags": 63,
 			"radius": 0.31,
 			"halfHeight": 0.85,
 			"moveSpeed": 5.35,
@@ -220,79 +922,701 @@
 			"equipSlotId": 0,
 			"damage": 9.5,
 			"armor": 0.0,
-			"visual": { "shape": "taper_limb", "color": "#c99b78", "accent": "#5a3d4c" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#c99b78",
+				"accent": "#5a3d4c"
+			},
 			"sockets": [
-				{ "name": "pelvis", "parent": -1, "maxHp": 85, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.87, 0.0], "size": [0.31, 0.15, 0.19] },
-				{ "name": "abdomen", "parent": 0, "maxHp": 90, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.15, 0.0], "size": [0.25, 0.17, 0.17] },
-				{ "name": "chest", "parent": 1, "maxHp": 110, "flags": 8, "equipSlot": 2, "shape": "torso_chest_f", "offset": [0.0, 0.22, 0.0], "size": [0.33, 0.26, 0.21] },
-				{ "name": "neck", "parent": 2, "maxHp": 50, "flags": 8, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, 0.19, 0.0], "size": [0.085, 0.075, 0.085] },
-				{ "name": "head", "parent": 3, "maxHp": 48, "flags": 8, "equipSlot": 1, "shape": "cranium", "offset": [0.0, 0.10, -0.01], "size": [0.18, 0.21, 0.195] },
-
-				{ "name": "upper_arm_l", "parent": 2, "maxHp": 60, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.175, 0.10, 0.0], "size": [0.092, 0.27, 0.092] },
-				{ "name": "forearm_l", "parent": 5, "maxHp": 50, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.26, 0.0], "size": [0.076, 0.24, 0.076] },
-				{ "name": "hand_l", "parent": 6, "maxHp": 38, "flags": 32, "equipSlot": 5, "shape": "taper_limb", "offset": [0.0, -0.23, 0.0], "size": [0.06, 0.12, 0.08] },
-
-				{ "name": "upper_arm_r", "parent": 2, "maxHp": 60, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.175, 0.10, 0.0], "size": [0.092, 0.27, 0.092] },
-				{ "name": "forearm_r", "parent": 8, "maxHp": 50, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.26, 0.0], "size": [0.076, 0.24, 0.076] },
-				{ "name": "hand_r", "parent": 9, "maxHp": 38, "flags": 32, "equipSlot": 4, "shape": "taper_limb", "offset": [0.0, -0.23, 0.0], "size": [0.06, 0.12, 0.08] },
-
-				{ "name": "thigh_l", "parent": 0, "maxHp": 75, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.10, -0.05, 0.0], "size": [0.135, 0.40, 0.14] },
-				{ "name": "shin_l", "parent": 11, "maxHp": 65, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.38, 0.0], "size": [0.10, 0.38, 0.105] },
-				{ "name": "foot_l", "parent": 12, "maxHp": 42, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.37, -0.04], "size": [0.085, 0.07, 0.20] },
-
-				{ "name": "thigh_r", "parent": 0, "maxHp": 75, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.10, -0.05, 0.0], "size": [0.135, 0.40, 0.14] },
-				{ "name": "shin_r", "parent": 14, "maxHp": 65, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.38, 0.0], "size": [0.10, 0.38, 0.105] },
-				{ "name": "foot_r", "parent": 15, "maxHp": 42, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.37, -0.04], "size": [0.085, 0.07, 0.20] },
-
-				{ "name": "back_mount", "parent": 2, "maxHp": 100, "flags": 0, "equipSlot": 3, "shape": "none", "offset": [0.0, 0.02, 0.13], "size": [0.0, 0.0, 0.0] }
+				{
+					"name": "pelvis",
+					"parent": -1,
+					"maxHp": 85,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.87,
+						0.0
+					],
+					"size": [
+						0.31,
+						0.15,
+						0.19
+					]
+				},
+				{
+					"name": "abdomen",
+					"parent": 0,
+					"maxHp": 90,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.15,
+						0.0
+					],
+					"size": [
+						0.25,
+						0.17,
+						0.17
+					]
+				},
+				{
+					"name": "chest",
+					"parent": 1,
+					"maxHp": 110,
+					"flags": 8,
+					"equipSlot": 2,
+					"shape": "torso_chest_f",
+					"offset": [
+						0.0,
+						0.22,
+						0.0
+					],
+					"size": [
+						0.33,
+						0.26,
+						0.21
+					]
+				},
+				{
+					"name": "neck",
+					"parent": 2,
+					"maxHp": 50,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						0.19,
+						0.0
+					],
+					"size": [
+						0.085,
+						0.075,
+						0.085
+					]
+				},
+				{
+					"name": "head",
+					"parent": 3,
+					"maxHp": 48,
+					"flags": 8,
+					"equipSlot": 1,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.1,
+						-0.01
+					],
+					"size": [
+						0.18,
+						0.21,
+						0.195
+					]
+				},
+				{
+					"name": "upper_arm_l",
+					"parent": 2,
+					"maxHp": 60,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.175,
+						0.1,
+						0.0
+					],
+					"size": [
+						0.092,
+						0.27,
+						0.092
+					]
+				},
+				{
+					"name": "forearm_l",
+					"parent": 5,
+					"maxHp": 50,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.26,
+						0.0
+					],
+					"size": [
+						0.076,
+						0.24,
+						0.076
+					]
+				},
+				{
+					"name": "hand_l",
+					"parent": 6,
+					"maxHp": 38,
+					"flags": 32,
+					"equipSlot": 5,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.23,
+						0.0
+					],
+					"size": [
+						0.06,
+						0.12,
+						0.08
+					]
+				},
+				{
+					"name": "upper_arm_r",
+					"parent": 2,
+					"maxHp": 60,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.175,
+						0.1,
+						0.0
+					],
+					"size": [
+						0.092,
+						0.27,
+						0.092
+					]
+				},
+				{
+					"name": "forearm_r",
+					"parent": 8,
+					"maxHp": 50,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.26,
+						0.0
+					],
+					"size": [
+						0.076,
+						0.24,
+						0.076
+					]
+				},
+				{
+					"name": "hand_r",
+					"parent": 9,
+					"maxHp": 38,
+					"flags": 32,
+					"equipSlot": 4,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.23,
+						0.0
+					],
+					"size": [
+						0.06,
+						0.12,
+						0.08
+					]
+				},
+				{
+					"name": "thigh_l",
+					"parent": 0,
+					"maxHp": 75,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.1,
+						-0.05,
+						0.0
+					],
+					"size": [
+						0.135,
+						0.4,
+						0.14
+					]
+				},
+				{
+					"name": "shin_l",
+					"parent": 11,
+					"maxHp": 65,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.38,
+						0.0
+					],
+					"size": [
+						0.1,
+						0.38,
+						0.105
+					]
+				},
+				{
+					"name": "foot_l",
+					"parent": 12,
+					"maxHp": 42,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.37,
+						-0.04
+					],
+					"size": [
+						0.085,
+						0.07,
+						0.2
+					]
+				},
+				{
+					"name": "thigh_r",
+					"parent": 0,
+					"maxHp": 75,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.1,
+						-0.05,
+						0.0
+					],
+					"size": [
+						0.135,
+						0.4,
+						0.14
+					]
+				},
+				{
+					"name": "shin_r",
+					"parent": 14,
+					"maxHp": 65,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.38,
+						0.0
+					],
+					"size": [
+						0.1,
+						0.38,
+						0.105
+					]
+				},
+				{
+					"name": "foot_r",
+					"parent": 15,
+					"maxHp": 42,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.37,
+						-0.04
+					],
+					"size": [
+						0.085,
+						0.07,
+						0.2
+					]
+				},
+				{
+					"name": "back_mount",
+					"parent": 2,
+					"maxHp": 100,
+					"flags": 0,
+					"equipSlot": 3,
+					"shape": "none",
+					"offset": [
+						0.0,
+						0.02,
+						0.13
+					],
+					"size": [
+						0.0,
+						0.0,
+						0.0
+					]
+				}
 			]
 		},
 		{
 			"id": 11,
 			"key": "humanoid_imperial_boy",
 			"name": "Imperial Youth (Male)",
-			"taxonomy": ["actor", "humanoid", "imperial", "male", "youth"],
-			"flags": 127,
+			"taxonomy": [
+				"actor",
+				"humanoid",
+				"imperial",
+				"male",
+				"youth"
+			],
+			"flags": 63,
 			"radius": 0.27,
-			"halfHeight": 0.70,
+			"halfHeight": 0.7,
 			"moveSpeed": 5.5,
 			"containerSlots": 12,
 			"equipSlotId": 0,
 			"damage": 7.5,
 			"armor": 0.0,
-			"visual": { "shape": "taper_limb", "color": "#a87956", "accent": "#3f5242" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#a87956",
+				"accent": "#3f5242"
+			},
 			"sockets": [
-				{ "name": "pelvis", "parent": -1, "maxHp": 65, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.72, 0.0], "size": [0.24, 0.13, 0.16] },
-				{ "name": "abdomen", "parent": 0, "maxHp": 70, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.13, 0.0], "size": [0.22, 0.14, 0.15] },
-				{ "name": "chest", "parent": 1, "maxHp": 85, "flags": 8, "equipSlot": 2, "shape": "torso_chest", "offset": [0.0, 0.18, 0.0], "size": [0.28, 0.22, 0.18] },
-				{ "name": "neck", "parent": 2, "maxHp": 40, "flags": 8, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, 0.15, 0.0], "size": [0.08, 0.065, 0.08] },
-				{ "name": "head", "parent": 3, "maxHp": 40, "flags": 8, "equipSlot": 1, "shape": "cranium", "offset": [0.0, 0.09, -0.01], "size": [0.17, 0.20, 0.185] },
-
-				{ "name": "upper_arm_l", "parent": 2, "maxHp": 48, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.15, 0.08, 0.0], "size": [0.08, 0.22, 0.08] },
-				{ "name": "forearm_l", "parent": 5, "maxHp": 42, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.21, 0.0], "size": [0.068, 0.20, 0.068] },
-				{ "name": "hand_l", "parent": 6, "maxHp": 32, "flags": 32, "equipSlot": 5, "shape": "taper_limb", "offset": [0.0, -0.19, 0.0], "size": [0.055, 0.10, 0.07] },
-
-				{ "name": "upper_arm_r", "parent": 2, "maxHp": 48, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.15, 0.08, 0.0], "size": [0.08, 0.22, 0.08] },
-				{ "name": "forearm_r", "parent": 8, "maxHp": 42, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.21, 0.0], "size": [0.068, 0.20, 0.068] },
-				{ "name": "hand_r", "parent": 9, "maxHp": 32, "flags": 32, "equipSlot": 4, "shape": "taper_limb", "offset": [0.0, -0.19, 0.0], "size": [0.055, 0.10, 0.07] },
-
-				{ "name": "thigh_l", "parent": 0, "maxHp": 60, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.08, -0.04, 0.0], "size": [0.11, 0.33, 0.115] },
-				{ "name": "shin_l", "parent": 11, "maxHp": 52, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.32, 0.0], "size": [0.085, 0.31, 0.09] },
-				{ "name": "foot_l", "parent": 12, "maxHp": 35, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.30, -0.03], "size": [0.075, 0.06, 0.17] },
-
-				{ "name": "thigh_r", "parent": 0, "maxHp": 60, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.08, -0.04, 0.0], "size": [0.11, 0.33, 0.115] },
-				{ "name": "shin_r", "parent": 14, "maxHp": 52, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.32, 0.0], "size": [0.085, 0.31, 0.09] },
-				{ "name": "foot_r", "parent": 15, "maxHp": 35, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.30, -0.03], "size": [0.075, 0.06, 0.17] },
-
-				{ "name": "back_mount", "parent": 2, "maxHp": 100, "flags": 0, "equipSlot": 3, "shape": "none", "offset": [0.0, 0.02, 0.11], "size": [0.0, 0.0, 0.0] }
+				{
+					"name": "pelvis",
+					"parent": -1,
+					"maxHp": 65,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.72,
+						0.0
+					],
+					"size": [
+						0.24,
+						0.13,
+						0.16
+					]
+				},
+				{
+					"name": "abdomen",
+					"parent": 0,
+					"maxHp": 70,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.13,
+						0.0
+					],
+					"size": [
+						0.22,
+						0.14,
+						0.15
+					]
+				},
+				{
+					"name": "chest",
+					"parent": 1,
+					"maxHp": 85,
+					"flags": 8,
+					"equipSlot": 2,
+					"shape": "torso_chest",
+					"offset": [
+						0.0,
+						0.18,
+						0.0
+					],
+					"size": [
+						0.28,
+						0.22,
+						0.18
+					]
+				},
+				{
+					"name": "neck",
+					"parent": 2,
+					"maxHp": 40,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						0.15,
+						0.0
+					],
+					"size": [
+						0.08,
+						0.065,
+						0.08
+					]
+				},
+				{
+					"name": "head",
+					"parent": 3,
+					"maxHp": 40,
+					"flags": 8,
+					"equipSlot": 1,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.09,
+						-0.01
+					],
+					"size": [
+						0.17,
+						0.2,
+						0.185
+					]
+				},
+				{
+					"name": "upper_arm_l",
+					"parent": 2,
+					"maxHp": 48,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.15,
+						0.08,
+						0.0
+					],
+					"size": [
+						0.08,
+						0.22,
+						0.08
+					]
+				},
+				{
+					"name": "forearm_l",
+					"parent": 5,
+					"maxHp": 42,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.21,
+						0.0
+					],
+					"size": [
+						0.068,
+						0.2,
+						0.068
+					]
+				},
+				{
+					"name": "hand_l",
+					"parent": 6,
+					"maxHp": 32,
+					"flags": 32,
+					"equipSlot": 5,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.19,
+						0.0
+					],
+					"size": [
+						0.055,
+						0.1,
+						0.07
+					]
+				},
+				{
+					"name": "upper_arm_r",
+					"parent": 2,
+					"maxHp": 48,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.15,
+						0.08,
+						0.0
+					],
+					"size": [
+						0.08,
+						0.22,
+						0.08
+					]
+				},
+				{
+					"name": "forearm_r",
+					"parent": 8,
+					"maxHp": 42,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.21,
+						0.0
+					],
+					"size": [
+						0.068,
+						0.2,
+						0.068
+					]
+				},
+				{
+					"name": "hand_r",
+					"parent": 9,
+					"maxHp": 32,
+					"flags": 32,
+					"equipSlot": 4,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.19,
+						0.0
+					],
+					"size": [
+						0.055,
+						0.1,
+						0.07
+					]
+				},
+				{
+					"name": "thigh_l",
+					"parent": 0,
+					"maxHp": 60,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.08,
+						-0.04,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.33,
+						0.115
+					]
+				},
+				{
+					"name": "shin_l",
+					"parent": 11,
+					"maxHp": 52,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.32,
+						0.0
+					],
+					"size": [
+						0.085,
+						0.31,
+						0.09
+					]
+				},
+				{
+					"name": "foot_l",
+					"parent": 12,
+					"maxHp": 35,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.3,
+						-0.03
+					],
+					"size": [
+						0.075,
+						0.06,
+						0.17
+					]
+				},
+				{
+					"name": "thigh_r",
+					"parent": 0,
+					"maxHp": 60,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.08,
+						-0.04,
+						0.0
+					],
+					"size": [
+						0.11,
+						0.33,
+						0.115
+					]
+				},
+				{
+					"name": "shin_r",
+					"parent": 14,
+					"maxHp": 52,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.32,
+						0.0
+					],
+					"size": [
+						0.085,
+						0.31,
+						0.09
+					]
+				},
+				{
+					"name": "foot_r",
+					"parent": 15,
+					"maxHp": 35,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.3,
+						-0.03
+					],
+					"size": [
+						0.075,
+						0.06,
+						0.17
+					]
+				},
+				{
+					"name": "back_mount",
+					"parent": 2,
+					"maxHp": 100,
+					"flags": 0,
+					"equipSlot": 3,
+					"shape": "none",
+					"offset": [
+						0.0,
+						0.02,
+						0.11
+					],
+					"size": [
+						0.0,
+						0.0,
+						0.0
+					]
+				}
 			]
 		},
 		{
 			"id": 12,
 			"key": "humanoid_imperial_girl",
 			"name": "Imperial Youth (Female)",
-			"taxonomy": ["actor", "humanoid", "imperial", "female", "youth"],
-			"flags": 127,
+			"taxonomy": [
+				"actor",
+				"humanoid",
+				"imperial",
+				"female",
+				"youth"
+			],
+			"flags": 63,
 			"radius": 0.26,
 			"halfHeight": 0.68,
 			"moveSpeed": 5.55,
@@ -300,33 +1624,387 @@
 			"equipSlotId": 0,
 			"damage": 7.0,
 			"armor": 0.0,
-			"visual": { "shape": "taper_limb", "color": "#c99b78", "accent": "#5a3d4c" },
+			"visual": {
+				"shape": "taper_limb",
+				"color": "#c99b78",
+				"accent": "#5a3d4c"
+			},
 			"sockets": [
-				{ "name": "pelvis", "parent": -1, "maxHp": 62, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.70, 0.0], "size": [0.24, 0.125, 0.155] },
-				{ "name": "abdomen", "parent": 0, "maxHp": 68, "flags": 8, "equipSlot": 0, "shape": "torso_pelvis", "offset": [0.0, 0.125, 0.0], "size": [0.20, 0.135, 0.14] },
-				{ "name": "chest", "parent": 1, "maxHp": 80, "flags": 8, "equipSlot": 2, "shape": "torso_chest", "offset": [0.0, 0.175, 0.0], "size": [0.25, 0.20, 0.165] },
-				{ "name": "neck", "parent": 2, "maxHp": 38, "flags": 8, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, 0.145, 0.0], "size": [0.072, 0.06, 0.072] },
-				{ "name": "head", "parent": 3, "maxHp": 38, "flags": 8, "equipSlot": 1, "shape": "cranium", "offset": [0.0, 0.085, -0.01], "size": [0.165, 0.195, 0.18] },
-
-				{ "name": "upper_arm_l", "parent": 2, "maxHp": 45, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.14, 0.075, 0.0], "size": [0.072, 0.21, 0.072] },
-				{ "name": "forearm_l", "parent": 5, "maxHp": 40, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.20, 0.0], "size": [0.062, 0.19, 0.062] },
-				{ "name": "hand_l", "parent": 6, "maxHp": 30, "flags": 32, "equipSlot": 5, "shape": "taper_limb", "offset": [0.0, -0.18, 0.0], "size": [0.05, 0.095, 0.065] },
-
-				{ "name": "upper_arm_r", "parent": 2, "maxHp": 45, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.14, 0.075, 0.0], "size": [0.072, 0.21, 0.072] },
-				{ "name": "forearm_r", "parent": 8, "maxHp": 40, "flags": 32, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.20, 0.0], "size": [0.062, 0.19, 0.062] },
-				{ "name": "hand_r", "parent": 9, "maxHp": 30, "flags": 32, "equipSlot": 4, "shape": "taper_limb", "offset": [0.0, -0.18, 0.0], "size": [0.05, 0.095, 0.065] },
-
-				{ "name": "thigh_l", "parent": 0, "maxHp": 58, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [-0.078, -0.04, 0.0], "size": [0.105, 0.32, 0.11] },
-				{ "name": "shin_l", "parent": 11, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.31, 0.0], "size": [0.08, 0.30, 0.085] },
-				{ "name": "foot_l", "parent": 12, "maxHp": 34, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.29, -0.03], "size": [0.07, 0.058, 0.165] },
-
-				{ "name": "thigh_r", "parent": 0, "maxHp": 58, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.078, -0.04, 0.0], "size": [0.105, 0.32, 0.11] },
-				{ "name": "shin_r", "parent": 14, "maxHp": 50, "flags": 16, "equipSlot": 0, "shape": "taper_limb", "offset": [0.0, -0.31, 0.0], "size": [0.08, 0.30, 0.085] },
-				{ "name": "foot_r", "parent": 15, "maxHp": 34, "flags": 16, "equipSlot": 6, "shape": "foot_wedge", "offset": [0.0, -0.29, -0.03], "size": [0.07, 0.058, 0.165] },
-
-				{ "name": "back_mount", "parent": 2, "maxHp": 100, "flags": 0, "equipSlot": 3, "shape": "none", "offset": [0.0, 0.02, 0.105], "size": [0.0, 0.0, 0.0] }
+				{
+					"name": "pelvis",
+					"parent": -1,
+					"maxHp": 62,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.7,
+						0.0
+					],
+					"size": [
+						0.24,
+						0.125,
+						0.155
+					]
+				},
+				{
+					"name": "abdomen",
+					"parent": 0,
+					"maxHp": 68,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "torso_pelvis",
+					"offset": [
+						0.0,
+						0.125,
+						0.0
+					],
+					"size": [
+						0.2,
+						0.135,
+						0.14
+					]
+				},
+				{
+					"name": "chest",
+					"parent": 1,
+					"maxHp": 80,
+					"flags": 8,
+					"equipSlot": 2,
+					"shape": "torso_chest",
+					"offset": [
+						0.0,
+						0.175,
+						0.0
+					],
+					"size": [
+						0.25,
+						0.2,
+						0.165
+					]
+				},
+				{
+					"name": "neck",
+					"parent": 2,
+					"maxHp": 38,
+					"flags": 8,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						0.145,
+						0.0
+					],
+					"size": [
+						0.072,
+						0.06,
+						0.072
+					]
+				},
+				{
+					"name": "head",
+					"parent": 3,
+					"maxHp": 38,
+					"flags": 8,
+					"equipSlot": 1,
+					"shape": "cranium",
+					"offset": [
+						0.0,
+						0.085,
+						-0.01
+					],
+					"size": [
+						0.165,
+						0.195,
+						0.18
+					]
+				},
+				{
+					"name": "upper_arm_l",
+					"parent": 2,
+					"maxHp": 45,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.14,
+						0.075,
+						0.0
+					],
+					"size": [
+						0.072,
+						0.21,
+						0.072
+					]
+				},
+				{
+					"name": "forearm_l",
+					"parent": 5,
+					"maxHp": 40,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.2,
+						0.0
+					],
+					"size": [
+						0.062,
+						0.19,
+						0.062
+					]
+				},
+				{
+					"name": "hand_l",
+					"parent": 6,
+					"maxHp": 30,
+					"flags": 32,
+					"equipSlot": 5,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.18,
+						0.0
+					],
+					"size": [
+						0.05,
+						0.095,
+						0.065
+					]
+				},
+				{
+					"name": "upper_arm_r",
+					"parent": 2,
+					"maxHp": 45,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.14,
+						0.075,
+						0.0
+					],
+					"size": [
+						0.072,
+						0.21,
+						0.072
+					]
+				},
+				{
+					"name": "forearm_r",
+					"parent": 8,
+					"maxHp": 40,
+					"flags": 32,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.2,
+						0.0
+					],
+					"size": [
+						0.062,
+						0.19,
+						0.062
+					]
+				},
+				{
+					"name": "hand_r",
+					"parent": 9,
+					"maxHp": 30,
+					"flags": 32,
+					"equipSlot": 4,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.18,
+						0.0
+					],
+					"size": [
+						0.05,
+						0.095,
+						0.065
+					]
+				},
+				{
+					"name": "thigh_l",
+					"parent": 0,
+					"maxHp": 58,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						-0.078,
+						-0.04,
+						0.0
+					],
+					"size": [
+						0.105,
+						0.32,
+						0.11
+					]
+				},
+				{
+					"name": "shin_l",
+					"parent": 11,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.31,
+						0.0
+					],
+					"size": [
+						0.08,
+						0.3,
+						0.085
+					]
+				},
+				{
+					"name": "foot_l",
+					"parent": 12,
+					"maxHp": 34,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.29,
+						-0.03
+					],
+					"size": [
+						0.07,
+						0.058,
+						0.165
+					]
+				},
+				{
+					"name": "thigh_r",
+					"parent": 0,
+					"maxHp": 58,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.078,
+						-0.04,
+						0.0
+					],
+					"size": [
+						0.105,
+						0.32,
+						0.11
+					]
+				},
+				{
+					"name": "shin_r",
+					"parent": 14,
+					"maxHp": 50,
+					"flags": 16,
+					"equipSlot": 0,
+					"shape": "taper_limb",
+					"offset": [
+						0.0,
+						-0.31,
+						0.0
+					],
+					"size": [
+						0.08,
+						0.3,
+						0.085
+					]
+				},
+				{
+					"name": "foot_r",
+					"parent": 15,
+					"maxHp": 34,
+					"flags": 16,
+					"equipSlot": 6,
+					"shape": "foot_wedge",
+					"offset": [
+						0.0,
+						-0.29,
+						-0.03
+					],
+					"size": [
+						0.07,
+						0.058,
+						0.165
+					]
+				},
+				{
+					"name": "back_mount",
+					"parent": 2,
+					"maxHp": 100,
+					"flags": 0,
+					"equipSlot": 3,
+					"shape": "none",
+					"offset": [
+						0.0,
+						0.02,
+						0.105
+					],
+					"size": [
+						0.0,
+						0.0,
+						0.0
+					]
+				}
 			]
+		},
+		{
+			"id": 13,
+			"key": "item_hunting_bow",
+			"name": "Ashwood Hunting Bow",
+			"taxonomy": ["item", "weapon", "ranged", "bow"],
+			"flags": 79,
+			"radius": 0.28,
+			"halfHeight": 0.12,
+			"moveSpeed": 0.0,
+			"containerSlots": 0,
+			"equipSlotId": 5,
+			"damage": 34.0,
+			"armor": 0.0,
+			"visual": { "shape": "bow", "color": "#7a5230" },
+			"sockets": []
+		},
+		{
+			"id": 14,
+			"key": "item_iron_arrow",
+			"name": "Iron-Tipped Arrow",
+			"taxonomy": ["item", "ammo", "arrow"],
+			"flags": 79,
+			"radius": 0.08,
+			"halfHeight": 0.06,
+			"moveSpeed": 0.0,
+			"containerSlots": 0,
+			"equipSlotId": 0,
+			"damage": 14.0,
+			"armor": 0.0,
+			"visual": { "shape": "arrow", "color": "#a89882" },
+			"sockets": []
+		},
+		{
+			"id": 15,
+			"key": "item_leather_quiver",
+			"name": "Ranger Quiver",
+			"taxonomy": ["item", "container", "quiver", "back"],
+			"flags": 111,
+			"radius": 0.22,
+			"halfHeight": 0.24,
+			"moveSpeed": 0.0,
+			"containerSlots": 24,
+			"equipSlotId": 3,
+			"damage": 0.0,
+			"armor": 1.0,
+			"visual": { "shape": "quiver", "color": "#5c3d24" },
+			"sockets": []
 		}
+
 
 	]
 }

@@ -7,6 +7,7 @@ Must remain 100% symmetrical with static/js/app/entityClient.js.
 """
 
 from typing import List, Optional, Tuple
+import math
 import numpy as np
 
 from services.app import config_server as CFG
@@ -34,6 +35,10 @@ class EntityStore:
 		self.rot[:, 3] = 1.0  # Identity quaternion (0, 0, 0, 1)
 		self.yaw_pitch = np.zeros((n, 2), dtype=np.float32)
 		self.head_rel_yaw = np.zeros(CFG.MAX_ENTITIES, dtype=np.float32)
+
+		self.stuck_target_handle = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint32)
+		self.stuck_socket_idx = np.full(CFG.MAX_ENTITIES, -1, dtype=np.int16)
+		self.stuck_local_offset = np.zeros((CFG.MAX_ENTITIES, 3), dtype=np.float32)
 
 
 		self.bounds = np.zeros((n, 2), dtype=np.float32)  # [radius, halfHeight]
@@ -132,6 +137,11 @@ class EntityStore:
 			self.limb_max_hp[idx, :scount] = self.schema.socket_max_hp[aid, :scount]
 			self.limb_flags[idx, :scount] = self.schema.socket_flags[aid, :scount]
 
+		self.stuck_target_handle[idx] = CFG.NULL_ENTITY
+		self.stuck_socket_idx[idx] = -1
+		self.stuck_local_offset[idx] = 0.0
+
+
 		# Reset Container Pointers
 		self.parent_container[idx] = CFG.NULL_ENTITY
 		self.container_head[idx] = CFG.NULL_ENTITY
@@ -188,6 +198,25 @@ class EntityStore:
 		self.rot[idx, 1] = np.sin(half)
 		self.rot[idx, 2] = 0.0
 		self.rot[idx, 3] = np.cos(half)
+
+	def set_direction_quaternion(self, idx: int, dx: float, dy: float, dz: float) -> None:
+		mag = math.sqrt(dx * dx + dy * dy + dz * dz)
+		if 0.0001 > mag:
+			return
+		nx, ny, nz = dx / mag, dy / mag, dz / mag
+		yaw = math.atan2(-nx, -nz)
+		horiz = math.hypot(nx, nz)
+		pitch = math.atan2(ny, horiz)
+		hy = yaw * 0.5
+		hp = pitch * 0.5
+		cy, sy = math.cos(hy), math.sin(hy)
+		cp, sp = math.cos(hp), math.sin(hp)
+		# YXZ intrinsic rotation quaternion (yaw around Y, then pitch around X)
+		self.rot[idx, 0] = cy * sp
+		self.rot[idx, 1] = sy * cp
+		self.rot[idx, 2] = -sy * sp
+		self.rot[idx, 3] = cy * cp
+
 
 	def mark_dirty(self, idx: int, delta_bits: int, persist: bool = True) -> None:
 		f = int(self.flags[idx]) | CFG.FLAG_DIRTY_NET
@@ -381,6 +410,25 @@ class EntityStore:
 			return False
 
 		existing = int(self.equipped_entity[a_idx, sidx])
+
+		# Two-handed bow rule: equipping a bow unequips main-hand (slot 4), and equipping main-hand unequips a bow in off-hand (slot 5)
+		i_meta = self.schema.id_to_meta[i_aid] or {}
+		is_bow = "bow" in (i_meta.get("taxonomy") or [])
+		if is_bow:
+			mh_sock = self.schema.find_socket_for_equip_slot(a_aid, 4)
+			if mh_sock != CFG.INVALID_LIMB_INDEX and int(self.equipped_entity[a_idx, mh_sock]) != CFG.NULL_ENTITY:
+				self.unequip_socket(actor_handle, mh_sock, drop_to_world=False)
+		elif req_slot == 4:
+			oh_sock = self.schema.find_socket_for_equip_slot(a_aid, 5)
+			if oh_sock != CFG.INVALID_LIMB_INDEX:
+				oh_h = int(self.equipped_entity[a_idx, oh_sock])
+				oh_idx = self.resolve_index(oh_h)
+				if oh_idx != 0:
+					oh_meta = self.schema.id_to_meta[int(self.archetype_id[oh_idx])] or {}
+					if "bow" in (oh_meta.get("taxonomy") or []):
+						self.unequip_socket(actor_handle, oh_sock, drop_to_world=False)
+
+
 		if existing != CFG.NULL_ENTITY:
 			self.unequip_socket(actor_handle, sidx, drop_to_world=False)
 
@@ -391,9 +439,10 @@ class EntityStore:
 		self.parent_container[i_idx] = actor_handle
 		self.flags[i_idx] = (int(self.flags[i_idx]) | CFG.FLAG_RENDERABLE) & ~CFG.FLAG_PHYSICS
 
-		self.mark_dirty(a_idx, CFG.DELTA_EQUIP, persist=True)
+		self.mark_dirty(a_idx, CFG.DELTA_EQUIP | CFG.DELTA_LIMBS, persist=True)
 		self.mark_dirty(i_idx, CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=True)
 		return True
+
 
 
 	def unequip_item(self, actor_handle: int, socket_idx: int) -> bool:
@@ -416,27 +465,28 @@ class EntityStore:
 			return False
 
 		removed = False
+		for s in range(CFG.MAX_LIMBS_PER_ARCHETYPE):
+			if int(self.equipped_entity[a_idx, s]) == item_handle:
+				self.equipped_entity[a_idx, s] = CFG.NULL_ENTITY
+				self.mark_dirty(a_idx, CFG.DELTA_LIMBS | CFG.DELTA_EQUIP, persist=True)
+				removed = True
+				break
+
 		if int(self.parent_container[i_idx]) == actor_handle:
-			removed = self.remove_from_container(item_handle)
-		else:
-			for s in range(CFG.MAX_LIMBS_PER_ARCHETYPE):
-				if int(self.equipped_entity[a_idx, s]) == item_handle:
-					self.equipped_entity[a_idx, s] = CFG.NULL_ENTITY
-					self.mark_dirty(a_idx, CFG.DELTA_LIMBS, persist=True)
-					removed = True
-					break
+			self.remove_from_container(item_handle)
+			removed = True
 
 		if not removed:
 			return False
 
 		self.parent_container[i_idx] = CFG.NULL_ENTITY
 		self.pos[i_idx, 0] = drop_x
-		self.pos[i_idx, 1] = drop_y
+		self.pos[i_idx, 1] = drop_y + 0.16
 		self.pos[i_idx, 2] = drop_z
-		self.flags[i_idx] = (int(self.flags[i_idx]) | CFG.FLAG_RENDERABLE | CFG.FLAG_TRANSFORM) & 0xFFFFFFFF
-
+		self.flags[i_idx] = (int(self.flags[i_idx]) | CFG.FLAG_RENDERABLE | CFG.FLAG_TRANSFORM | CFG.FLAG_PHYSICS) & 0xFFFFFFFF
 		self.mark_dirty(i_idx, CFG.DELTA_POS | CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=True)
 		return True
+
 
 
 	def unequip_socket(self, actor_handle: int, socket_idx: int, drop_to_world: bool = False) -> bool:

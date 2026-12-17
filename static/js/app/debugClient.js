@@ -135,6 +135,32 @@ export class DebugClient {
 			this.game.input.mouseSensitivity = val;
 		}));
 
+		// Debug Entity & Object Spawner
+		const spawnRow = document.createElement('div');
+		spawnRow.style.cssText = 'display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.14);align-items:center;';
+
+		const archSelect = document.createElement('select');
+		archSelect.style.cssText = 'flex:1;min-width:0;background:#1b222c;color:#eceff4;border:1px solid #4c566a;border-radius:3px;padding:3px;font-family:monospace;font-size:10px;';
+		for (let aid = 1; aid < this.game.schema.archetypeCount; aid++) {
+			const meta = this.game.schema.idToMeta[aid];
+			if (!meta) continue;
+			const opt = document.createElement('option');
+			opt.value = String(aid);
+			opt.textContent = `${aid}: ${meta.name}`;
+			archSelect.appendChild(opt);
+		}
+
+		const spawnBtn = document.createElement('button');
+		spawnBtn.textContent = 'SPAWN';
+		spawnBtn.style.cssText = 'background:#a3be8c;color:#0b0d10;border:none;border-radius:3px;padding:4px 7px;font-family:monospace;font-size:10px;font-weight:bold;cursor:pointer;';
+		spawnBtn.addEventListener('click', () => {
+			this.game.network.sendDebugSpawn(Number(archSelect.value));
+		});
+
+		spawnRow.appendChild(archSelect);
+		spawnRow.appendChild(spawnBtn);
+		body.appendChild(spawnRow);
+
 		window.addEventListener('keydown', (e) => {
 			if (e.code === 'F3') {
 				e.preventDefault();
@@ -146,6 +172,7 @@ export class DebugClient {
 		this.mountEl.appendChild(container);
 		this.panelEl = container;
 	}
+
 
 	_makeSlider(label, min, max, step, initial, onChange) {
 		const wrap = document.createElement('div');
@@ -299,6 +326,7 @@ export class DebugClient {
 		}
 	}
 
+    
 	_acquireCapsuleMesh(slot) {
 		while (slot >= this._capsulePool.length) {
 			const geo = new THREE.CylinderGeometry(0.5, 0.5, 1.0, 10, 1, true);

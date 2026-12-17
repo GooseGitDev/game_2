@@ -194,22 +194,37 @@ class PersistenceServer:
 
 		idx = self.entities.resolve_index(handle)
 		if idx != 0:
-			for item_key in ("item_iron_broadsword", "item_chitin_cuirass", "item_leather_backpack"):
+			for item_key in ("item_iron_broadsword", "item_chitin_cuirass", "item_leather_quiver"):
 				item_aid = self.entities.schema.key_to_id.get(item_key, 0)
 				if item_aid != 0:
 					item_h = self.entities.spawn(
 						archetype_id=item_aid,
-						x=sx,
-						y=sy,
-						z=sz,
-						yaw=0.0,
-						faction_id=1,
-						extra_flags=CFG.FLAG_DIRTY_DB
+						x=sx, y=sy, z=sz, yaw=0.0, faction_id=1, extra_flags=CFG.FLAG_DIRTY_DB
 					)
 					if item_h != CFG.NULL_ENTITY:
 						self.entities.equip_item(handle, item_h)
+						if item_key == "item_leather_quiver":
+							arrow_aid = self.entities.schema.key_to_id.get("item_iron_arrow", 0)
+							if arrow_aid != 0:
+								for _ in range(12):
+									arr_h = self.entities.spawn(
+										archetype_id=arrow_aid,
+										x=sx, y=sy, z=sz, yaw=0.0, faction_id=1, extra_flags=CFG.FLAG_DIRTY_DB
+									)
+									if arr_h != CFG.NULL_ENTITY:
+										self.entities.insert_into_container(item_h, arr_h)
+
+			bow_aid = self.entities.schema.key_to_id.get("item_hunting_bow", 0)
+			if bow_aid != 0:
+				bow_h = self.entities.spawn(
+					archetype_id=bow_aid,
+					x=sx, y=sy, z=sz, yaw=0.0, faction_id=1, extra_flags=CFG.FLAG_DIRTY_DB
+				)
+				if bow_h != CFG.NULL_ENTITY:
+					self.entities.insert_into_container(handle, bow_h)
 
 			self.entities.mark_dirty(idx, 0xFFFF, persist=True)
+
 
 		self.user_to_handle[user_id] = handle
 		self.handle_to_user[handle] = user_id
