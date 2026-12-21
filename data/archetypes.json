@@ -1978,7 +1978,7 @@
 			"name": "Iron-Tipped Arrow",
 			"taxonomy": ["item", "ammo", "arrow"],
 			"flags": 79,
-			"radius": 0.08,
+			"radius": 0.38,
 			"halfHeight": 0.06,
 			"moveSpeed": 0.0,
 			"containerSlots": 0,

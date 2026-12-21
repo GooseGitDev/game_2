@@ -224,16 +224,19 @@ export class PreloaderClient {
 		}
 
 		if (key === 'geom_bow') {
-			const upperLimb = new THREE.CylinderGeometry(0.014, 0.022, 0.62, 6);
-			upperLimb.rotateX(-0.26);
-			upperLimb.translate(0, 0.28, -0.08);
-			const lowerLimb = new THREE.CylinderGeometry(0.022, 0.014, 0.62, 6);
-			lowerLimb.rotateX(0.26);
-			lowerLimb.translate(0, -0.28, -0.08);
-			const stringGeo = new THREE.CylinderGeometry(0.004, 0.004, 1.14, 4);
-			stringGeo.translate(0, 0.0, 0.06);
-			return this._mergeSimpleGeometries([upperLimb, lowerLimb, stringGeo]);
+			const grip = new THREE.CylinderGeometry(0.018, 0.018, 0.18, 6);
+			grip.translate(0, -0.06, -0.04);
+			const upperLimb = new THREE.CylinderGeometry(0.011, 0.018, 0.56, 6);
+			upperLimb.rotateX(0.34);
+			upperLimb.translate(0, 0.28, 0.05);
+			const lowerLimb = new THREE.CylinderGeometry(0.018, 0.011, 0.56, 6);
+			lowerLimb.rotateX(-0.34);
+			lowerLimb.translate(0, -0.40, 0.05);
+			const stringGeo = new THREE.CylinderGeometry(0.0035, 0.0035, 1.18, 4);
+			stringGeo.translate(0, -0.06, 0.14);
+			return this._mergeSimpleGeometries([grip, upperLimb, lowerLimb, stringGeo]);
 		}
+
 		if (key === 'geom_arrow') {
 			const shaft = new THREE.CylinderGeometry(0.007, 0.007, 0.78, 6);
 			shaft.rotateX(Math.PI * 0.5);

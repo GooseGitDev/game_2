@@ -164,15 +164,15 @@ class PhysicsServer:
 						target_h, hit_dist, hit_socket = hit
 						t_idx = self.entities.resolve_index(target_h)
 						if t_idx != 0:
-							hit_x = old_x + (seg_dx / seg_len) * hit_dist
-							hit_y = old_y + (seg_dy / seg_len) * hit_dist
-							hit_z = old_z + (seg_dz / seg_len) * hit_dist
+							hit_x = old_x + (seg_dx / seg_len) * (hit_dist + 0.24)
+							hit_y = old_y + (seg_dy / seg_len) * (hit_dist + 0.24)
+							hit_z = old_z + (seg_dz / seg_len) * (hit_dist + 0.24)
 
 							arrow_dmg = float(self.schema.damage[int(self.entities.archetype_id[idx])])
 							total_dmg = 34.0 + max(0.0, arrow_dmg)
 							self.entities.apply_limb_damage(target_h, hit_socket, total_dmg)
 
-							f &= ~CFG.FLAG_PROJECTILE
+							f &= ~(CFG.FLAG_PROJECTILE | CFG.FLAG_PHYSICS)
 							flags_arr[idx] = f
 							vel_arr[idx, 0] = 0.0
 							vel_arr[idx, 1] = 0.0
@@ -187,6 +187,7 @@ class PhysicsServer:
 							pos_arr[idx, 2] = hit_z
 							self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS, persist=False)
 							continue
+
 
 				ground_y = self.world.sample_height_exact(next_x, next_z)
 				if ground_y >= next_y:
@@ -243,7 +244,7 @@ class PhysicsServer:
 		# Soft horizontal capsule-vs-capsule separation for active actors
 		for i in range(1, hwm):
 			fi = int(flags_arr[i])
-			if (fi & CFG.FLAG_ACTIVE) == 0 or (fi & CFG.FLAG_PHYSICS) == 0 or (fi & CFG.FLAG_DEAD) != 0:
+			if (fi & CFG.FLAG_ACTIVE) == 0 or (fi & CFG.FLAG_PHYSICS) == 0 or (fi & CFG.FLAG_DEAD) != 0 or (fi & CFG.FLAG_ITEM) != 0:
 				continue
 			if int(parent_arr[i]) != CFG.NULL_ENTITY:
 				continue
@@ -251,7 +252,7 @@ class PhysicsServer:
 
 			for j in range(i + 1, hwm):
 				fj = int(flags_arr[j])
-				if (fj & CFG.FLAG_ACTIVE) == 0 or (fj & CFG.FLAG_PHYSICS) == 0 or (fj & CFG.FLAG_DEAD) != 0:
+				if (fj & CFG.FLAG_ACTIVE) == 0 or (fj & CFG.FLAG_PHYSICS) == 0 or (fj & CFG.FLAG_DEAD) != 0 or (fj & CFG.FLAG_ITEM) != 0:
 					continue
 				if int(parent_arr[j]) != CFG.NULL_ENTITY:
 					continue
@@ -275,6 +276,7 @@ class PhysicsServer:
 				pos_arr[j, 2] += nz * overlap
 				self.entities.mark_dirty(i, CFG.DELTA_POS, persist=False)
 				self.entities.mark_dirty(j, CFG.DELTA_POS, persist=False)
+
 
 
 
