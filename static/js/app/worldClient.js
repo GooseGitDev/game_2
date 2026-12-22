@@ -1,12 +1,16 @@
 /**
  * worldClient.js
  * Camera-centric chunk streamer, Floating Origin coordinate rebaser,
+ * deterministic Daggerfall-scale settlements + natural road splines,
  * textured & vertex-colored biome terrain builder, DoubleSide water, and InstancedMesh scatter.
  */
 
 import * as THREE from 'three';
 import { CONFIG } from './configClient.js';
 import * as M from './mathClient.js';
+
+const REGION_SIZE = 256.0;
+const ROAD_COLOR = new THREE.Color(0x8c7a5e);
 
 const BIOME_PALETTE = [
 	new THREE.Color(0x1f3a52), // 0: Ocean
@@ -18,6 +22,12 @@ const BIOME_PALETTE = [
 	new THREE.Color(0x6e6a63), // 6: Highland/Tundra
 	new THREE.Color(0xdbe2e8)  // 7: Alpine Peaks
 ];
+
+function hash2dU32(seed, ix, iz) {
+	let h = (seed ^ Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263)) >>> 0;
+	h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+	return (h ^ (h >>> 16)) >>> 0;
+}
 
 export class WorldClient {
 	constructor(scene, preloader, worldSeed = CONFIG.DEFAULT_WORLD_SEED) {
@@ -32,6 +42,7 @@ export class WorldClient {
 
 		this.chunks = new Map();
 		this.hiddenSeedObjects = new Map();
+		this._settlementCache = new Map();
 
 		this.streamRadius = 3;
 		this._lastCamChunkX = 999999;
@@ -94,11 +105,149 @@ export class WorldClient {
 		const s = seed >>> 0;
 		if (this.worldSeed === s) return;
 		this.worldSeed = s;
+		this._settlementCache.clear();
 		for (const key of this.chunks.keys()) {
 			this._unloadChunk(key);
 		}
 		this._lastCamChunkX = 999999;
 		this._lastCamChunkZ = 999999;
+	}
+
+	getSettlementAtRegion(rx, rz) {
+		const key = `${rx},${rz}`;
+		if (this._settlementCache.has(key)) {
+			return this._settlementCache.get(key);
+		}
+
+		if (rx === 0 && rz === 0) {
+			const scx = 24.0;
+			const scz = -28.0;
+			const baseY = Math.max(3.2, M.sampleTerrainHeight(scx, scz, this.worldSeed));
+			const info = {
+				rx: 0, rz: 0,
+				cx: scx, cz: scz,
+				baseY,
+				radius: 34.0,
+				isTown: false,
+				seed: hash2dU32(this.worldSeed, 0, 0)
+			};
+			this._settlementCache.set(key, info);
+			return info;
+		}
+
+		const h = hash2dU32(this.worldSeed, rx, rz);
+		if ((h % 100) >= 75) {
+			this._settlementCache.set(key, null);
+			return null;
+		}
+
+		const offX = 56.0 + ((h >>> 8) & 0xFF) / 255.0 * (REGION_SIZE - 112.0);
+		const offZ = 56.0 + ((h >>> 16) & 0xFF) / 255.0 * (REGION_SIZE - 112.0);
+		const scx = rx * REGION_SIZE + offX;
+		const scz = rz * REGION_SIZE + offZ;
+		const rawY = M.sampleTerrainHeight(scx, scz, this.worldSeed);
+		if (2.2 > rawY) {
+			this._settlementCache.set(key, null);
+			return null;
+		}
+
+		const isTown = ((h >>> 4) & 3) === 0;
+		const info = {
+			rx, rz,
+			cx: scx, cz: scz,
+			baseY: rawY,
+			radius: isTown ? 44.0 : 32.0,
+			isTown,
+			seed: h
+		};
+		this._settlementCache.set(key, info);
+		return info;
+	}
+
+	_segmentRoadFactor(wx, wz, s1, s2) {
+		const ax = s1.cx;
+		const az = s1.cz;
+		const bx = s2.cx;
+		const bz = s2.cz;
+		const abx = bx - ax;
+		const abz = bz - az;
+		const abLenSq = abx * abx + abz * abz;
+		if (1.0 > abLenSq) return 0.0;
+
+		const t = Math.max(0.0, Math.min(1.0, ((wx - ax) * abx + (wz - az) * abz) / abLenSq));
+		const abLen = Math.sqrt(abLenSq);
+		const perpX = -abz / abLen;
+		const perpZ = abx / abLen;
+
+		const curveHash = (s1.seed ^ s2.seed) & 0xFFFF;
+		const amp1 = (((curveHash & 0xFF) / 127.5) - 1.0) * 26.0;
+		const amp2 = ((((curveHash >>> 8) & 0xFF) / 127.5) - 1.0) * 11.0;
+		const lateral = Math.sin(t * Math.PI) * amp1 + Math.sin(t * Math.PI * 2.0) * amp2;
+
+		const px = ax + abx * t + perpX * lateral;
+		const pz = az + abz * t + perpZ * lateral;
+		const dist = Math.hypot(wx - px, wz - pz);
+
+		const halfW = 3.4;
+		if (dist >= halfW + 1.8) return 0.0;
+		if (halfW >= dist) return 1.0;
+		const u = 1.0 - (dist - halfW) / 1.8;
+		return u * u * (3.0 - 2.0 * u);
+	}
+
+	sampleRoadFactor(wx, wz) {
+		const rx = Math.floor(wx / REGION_SIZE);
+		const rz = Math.floor(wz / REGION_SIZE);
+		let best = 0.0;
+
+		for (let drx = -1; drx <= 1; drx++) {
+			for (let drz = -1; drz <= 1; drz++) {
+				const s1 = this.getSettlementAtRegion(rx + drx, rz + drz);
+				if (!s1) continue;
+
+				const dPlaza = Math.hypot(wx - s1.cx, wz - s1.cz);
+				if (9.5 > dPlaza) {
+					const f = 6.5 >= dPlaza ? 1.0 : (1.0 - (dPlaza - 6.5) / 3.0);
+					if (f > best) best = f;
+				}
+
+				const neighbors = [
+					[rx + drx + 1, rz + drz],
+					[rx + drx, rz + drz + 1]
+				];
+				for (let n = 0; n !== 2; n++) {
+					const s2 = this.getSettlementAtRegion(neighbors[n][0], neighbors[n][1]);
+					if (s2) {
+						const rf = this._segmentRoadFactor(wx, wz, s1, s2);
+						if (rf > best) best = rf;
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	sampleGradedHeight(wx, wz) {
+		let rawY = M.sampleTerrainHeight(wx, wz, this.worldSeed);
+		const rx = Math.floor(wx / REGION_SIZE);
+		const rz = Math.floor(wz / REGION_SIZE);
+
+		for (let drx = -1; drx <= 1; drx++) {
+			for (let drz = -1; drz <= 1; drz++) {
+				const s = this.getSettlementAtRegion(rx + drx, rz + drz);
+				if (!s) continue;
+				const dist = Math.hypot(wx - s.cx, wz - s.cz);
+				const flatR = s.radius;
+				const blendR = flatR + 16.0;
+				if (blendR > dist) {
+					if (flatR >= dist) return s.baseY;
+					const u = (dist - flatR) / 16.0;
+					const smooth = u * u * (3.0 - 2.0 * u);
+					rawY = s.baseY * (1.0 - smooth) + rawY * smooth;
+				}
+			}
+		}
+		return rawY;
 	}
 
 	worldToLocal(wx, wy, wz, outVec3) {
@@ -131,6 +280,7 @@ export class WorldClient {
 			chunk.mesh.position.set(lx, -this.floatingOrigin[1], lz);
 			if (chunk.floraInst) chunk.floraInst.position.set(lx, -this.floatingOrigin[1], lz);
 			if (chunk.mineralInst) chunk.mineralInst.position.set(lx, -this.floatingOrigin[1], lz);
+			if (chunk.seedGroup) chunk.seedGroup.position.set(lx, -this.floatingOrigin[1], lz);
 		}
 
 		return true;
@@ -181,7 +331,7 @@ export class WorldClient {
 		const cz = Math.floor(wz / CONFIG.CHUNK_SIZE);
 		const chunk = this.chunks.get(`${cx},${cz}`);
 		if (!chunk) {
-			return M.sampleTerrainHeight(wx, wz, this.worldSeed);
+			return this.sampleGradedHeight(wx, wz);
 		}
 
 		const stride = CONFIG.CHUNK_VERTEX_STRIDE;
@@ -197,6 +347,8 @@ export class WorldClient {
 		const rowStride = res + 1;
 		const h00 = chunk.heights[gz * rowStride + gx];
 		const h10 = chunk.heights[gz * rowStride + (gx + 1)];
+
+
 		const h01 = chunk.heights[(gz + 1) * rowStride + gx];
 		const h11 = chunk.heights[(gz + 1) * rowStride + (gx + 1)];
 
@@ -216,6 +368,10 @@ export class WorldClient {
 
 		const chunk = this.chunks.get(key);
 		if (!chunk) return;
+
+		if (chunk.seedMeshes && chunk.seedMeshes.has(objIdx)) {
+			chunk.seedMeshes.get(objIdx).visible = false;
+		}
 
 		const obj = chunk.objects[objIdx];
 		if (!obj) return;
@@ -252,11 +408,13 @@ export class WorldClient {
 				const wx = originX + localX;
 
 				const sample = M.sampleBiomeValues(wx, wz, this.worldSeed);
-				heights[ptr] = sample.height;
+				const gradedY = this.sampleGradedHeight(wx, wz);
+				const roadF = this.sampleRoadFactor(wx, wz);
+				heights[ptr] = gradedY;
 
 				const v3 = ptr * 3;
 				positions[v3] = localX;
-				positions[v3 + 1] = sample.height;
+				positions[v3 + 1] = gradedY;
 				positions[v3 + 2] = localZ;
 
 				const v2 = ptr * 2;
@@ -265,9 +423,13 @@ export class WorldClient {
 
 				const col = BIOME_PALETTE[sample.biomeId] || BIOME_PALETTE[3];
 				const shade = 0.92 + 0.14 * M.hashToFloat(M.hash2D(gx + cx * res, gz + cz * res, this.worldSeed));
-				colors[v3] = Math.min(1.0, col.r * shade);
-				colors[v3 + 1] = Math.min(1.0, col.g * shade);
-				colors[v3 + 2] = Math.min(1.0, col.b * shade);
+				const r = Math.min(1.0, col.r * shade);
+				const g = Math.min(1.0, col.g * shade);
+				const b = Math.min(1.0, col.b * shade);
+
+				colors[v3] = r * (1.0 - roadF) + ROAD_COLOR.r * shade * roadF;
+				colors[v3 + 1] = g * (1.0 - roadF) + ROAD_COLOR.g * shade * roadF;
+				colors[v3 + 2] = b * (1.0 - roadF) + ROAD_COLOR.b * shade * roadF;
 				ptr++;
 			}
 		}
@@ -304,6 +466,7 @@ export class WorldClient {
 		mesh.receiveShadow = true;
 		this.worldRoot.add(mesh);
 
+		const { seedGroup, seedMeshes } = this._buildChunkSettlementProps(cx, cz, originX, originZ, lx, lz, key);
 		const { floraInst, mineralInst, objects } = this._buildChunkScatter(cx, cz, originX, originZ, lx, lz, key);
 
 		this.chunks.set(key, {
@@ -311,10 +474,124 @@ export class WorldClient {
 			cz,
 			heights,
 			mesh,
+			seedGroup,
+			seedMeshes,
 			floraInst,
 			mineralInst,
 			objects
 		});
+	}
+
+	_buildChunkSettlementProps(cx, cz, originX, originZ, lx, lz, key) {
+		const cs = CONFIG.CHUNK_SIZE;
+		const x1 = originX + cs;
+		const z1 = originZ + cs;
+		const hiddenSet = this.hiddenSeedObjects.get(key);
+
+		const rxMin = Math.floor((originX - 64.0) / REGION_SIZE);
+		const rxMax = Math.floor((x1 + 64.0) / REGION_SIZE);
+		const rzMin = Math.floor((originZ - 64.0) / REGION_SIZE);
+		const rzMax = Math.floor((z1 + 64.0) / REGION_SIZE);
+
+		const seedGroup = new THREE.Group();
+		seedGroup.position.set(lx, -this.floatingOrigin[1], lz);
+		const seedMeshes = new Map();
+		let seedIdx = 0;
+
+		const addProp = (aid, shapeKey, wx, wy, wz, yaw, withDoor = false) => {
+			const curIdx = seedIdx++;
+			if (wx < originX || wx >= x1 || wz < originZ || wz >= z1) return;
+
+			const geo = this.preloader.geometries.get(`geom_${shapeKey}`) || this.preloader.geometries.get('geom_limb_box');
+			const mat = this.preloader.getArchetypeMaterial(aid);
+			const holder = new THREE.Group();
+			holder.position.set(wx - originX, wy, wz - originZ);
+			holder.rotation.y = yaw;
+			if (hiddenSet && hiddenSet.has(curIdx)) holder.visible = false;
+
+			const m = new THREE.Mesh(geo, mat);
+			m.castShadow = true;
+			m.receiveShadow = true;
+			holder.add(m);
+
+			if (withDoor) {
+				const doorGeo = this.preloader.geometries.get('geom_door_panel');
+				const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.85 });
+				const doorMesh = new THREE.Mesh(doorGeo, doorMat);
+				doorMesh.position.set(-0.52, 0.15, -2.52);
+				doorMesh.scale.set(1.04, 2.05, 0.10);
+				holder.add(doorMesh);
+			}
+
+			seedGroup.add(holder);
+			seedMeshes.set(curIdx, holder);
+		};
+
+		for (let rx = rxMin; rx <= rxMax; rx++) {
+			for (let rz = rzMin; rz <= rzMax; rz++) {
+				const s = this.getSettlementAtRegion(rx, rz);
+				if (!s) continue;
+				const { cx: scx, cz: scz, baseY, radius: rad, isTown } = s;
+
+				addProp(20, 'well', scx, baseY, scz, 0.0);
+
+				const houseCount = isTown ? 6 : 4;
+				for (let i = 0; i !== houseCount; i++) {
+					const ang = (i / houseCount) * Math.PI * 2.0 + 0.35;
+					const hx = scx + Math.cos(ang) * 16.5;
+					const hz = scz + Math.sin(ang) * 16.5;
+					const hyaw = Math.atan2(-(scx - hx), -(scz - hz));
+					addProp(16, 'cottage', hx, baseY, hz, hyaw, true);
+
+					const sinH = Math.sin(hyaw);
+					const cosH = Math.cos(hyaw);
+					addProp(23, 'bed', hx + cosH * 1.7 + sinH * 1.1, baseY + 0.15, hz - sinH * 1.7 + cosH * 1.1, hyaw);
+					addProp(24, 'table', hx - cosH * 1.5 + sinH * 0.9, baseY + 0.15, hz + sinH * 1.5 + cosH * 0.9, hyaw);
+				}
+
+				for (let m = 0; m !== 2; m++) {
+					const mang = m * Math.PI + 0.85;
+					const mx = scx + Math.cos(mang) * 8.2;
+					const mz = scz + Math.sin(mang) * 8.2;
+					const myaw = Math.atan2(-(scx - mx), -(scz - mz));
+					addProp(22, 'market_stall', mx, baseY, mz, myaw);
+				}
+
+				for (let lIdx = 0; lIdx !== 4; lIdx++) {
+					const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
+					const px = scx + Math.cos(lang) * 7.2;
+					const pz = scz + Math.sin(lang) * 7.2;
+					addProp(21, 'lantern_post', px, baseY, pz, lang);
+				}
+
+				const segCount = isTown ? 28 : 24;
+				const perimR = rad - 2.0;
+				const wallAid = isTown ? 18 : 19;
+				const wallShape = isTown ? 'stone_wall' : 'wood_fence';
+				for (let pIdx = 0; pIdx !== segCount; pIdx++) {
+					const pang = (pIdx / segCount) * Math.PI * 2.0;
+					const wx = scx + Math.cos(pang) * perimR;
+					const wz = scz + Math.sin(pang) * perimR;
+					if (this.sampleRoadFactor(wx, wz) > 0.25) continue;
+					const wyaw = Math.atan2(-(scx - wx), -(scz - wz));
+					addProp(wallAid, wallShape, wx, baseY, wz, wyaw);
+				}
+
+				if (isTown) {
+					for (let tIdx = 0; tIdx !== 4; tIdx++) {
+						const tang = (tIdx / 4.0) * Math.PI * 2.0 + 0.785;
+						const tx = scx + Math.cos(tang) * (perimR + 0.8);
+						const tz = scz + Math.sin(tang) * (perimR + 0.8);
+						addProp(17, 'watchtower', tx, baseY, tz, tang);
+					}
+				}
+			}
+		}
+
+		if (seedGroup.children.length > 0) {
+			this.worldRoot.add(seedGroup);
+		}
+		return { seedGroup, seedMeshes };
 	}
 
 	_buildChunkScatter(cx, cz, originX, originZ, lx, lz, key) {
@@ -341,12 +618,18 @@ export class WorldClient {
 			const wx = originX + localX;
 			const wz = originZ + localZ;
 			const sample = M.sampleBiomeValues(wx, wz, this.worldSeed);
-			const wy = sample.height;
+			const wy = this.sampleGradedHeight(wx, wz);
 
 			if (0.8 > wy || wy > 56.0) continue;
+			if (this.sampleRoadFactor(wx, wz) > 0.08) continue;
 
-			const hx1 = M.sampleTerrainHeight(wx + 1.0, wz, this.worldSeed);
-			const hz1 = M.sampleTerrainHeight(wx, wz + 1.0, this.worldSeed);
+			const regX = Math.floor(wx / REGION_SIZE);
+			const regZ = Math.floor(wz / REGION_SIZE);
+			const sett = this.getSettlementAtRegion(regX, regZ);
+			if (sett && (sett.radius + 6.0) > Math.hypot(wx - sett.cx, wz - sett.cz)) continue;
+
+			const hx1 = this.sampleGradedHeight(wx + 1.0, wz);
+			const hz1 = this.sampleGradedHeight(wx, wz + 1.0);
 			const slope = Math.max(Math.abs(hx1 - wy), Math.abs(hz1 - wy));
 			if (slope > 1.35) continue;
 
@@ -362,6 +645,7 @@ export class WorldClient {
 				kind = 'mineral';
 			} else if (0.12 > rType) {
 				kind = 'mineral';
+
 			}
 
 			if (!kind) continue;
@@ -419,6 +703,9 @@ export class WorldClient {
 		if (!chunk) return;
 		this.worldRoot.remove(chunk.mesh);
 		chunk.mesh.geometry.dispose();
+		if (chunk.seedGroup) {
+			this.worldRoot.remove(chunk.seedGroup);
+		}
 		if (chunk.floraInst) {
 			this.worldRoot.remove(chunk.floraInst);
 			chunk.floraInst.dispose();
@@ -430,11 +717,6 @@ export class WorldClient {
 		this.chunks.delete(key);
 	}
 }
-
-
-
-
-
 
 
 

@@ -53,6 +53,8 @@ export const CONFIG = Object.freeze({
 	FLAG_HIT_REACT: 1 << 23,
     FLAG_DRAWING_BOW: 1 << 24,
     FLAG_PROJECTILE: 1 << 25,
+	FLAG_DOOR_OPEN: 1 << 26,
+
 
 	FLAG_GROUNDED: 0x00004000,
 

@@ -99,8 +99,112 @@ class PhysicsServer:
 		self.entities.mark_dirty(idx, delta_bits, persist=False)
 
 
+	@staticmethod
+	def _push_circle_from_aabb(lx: float, lz: float, r: float, min_x: float, max_x: float, min_z: float, max_z: float) -> Tuple[float, float]:
+		cx = max(min_x, min(max_x, lx))
+		cz = max(min_z, min(max_z, lz))
+		dx = lx - cx
+		dz = lz - cz
+		dist_sq = dx * dx + dz * dz
+		if dist_sq >= r * r:
+			return lx, lz
+		if dist_sq > 0.000001:
+			dist = math.sqrt(dist_sq)
+			push = (r - dist) / dist
+			return lx + dx * push, lz + dz * push
+		# Center inside box: push out along shallowest axis
+		pen_left = abs(lx - min_x)
+		pen_right = abs(max_x - lx)
+		pen_top = abs(lz - min_z)
+		pen_bot = abs(max_z - lz)
+		m = min(pen_left, pen_right, pen_top, pen_bot)
+		if m == pen_left:
+			return min_x - r, lz
+		if m == pen_right:
+			return max_x + r, lz
+		if m == pen_top:
+			return lx, min_z - r
+		return lx, max_z + r
+
+	def _resolve_settlement_collisions(self, x: float, z: float, r: float) -> Tuple[float, float]:
+		from services.app.world_server import REGION_SIZE
+		rx = math.floor(x / REGION_SIZE)
+		rz = math.floor(z / REGION_SIZE)
+
+		for drx in (-1, 0, 1):
+			for drz in (-1, 0, 1):
+				s = self.world.get_settlement_at_region(rx + drx, rz + drz)
+				if s is None:
+					continue
+				scx, scz, rad = s["cx"], s["cz"], s["radius"]
+				if math.hypot(x - scx, z - scz) > rad + 8.0:
+					continue
+
+				# 1. Central Village Well
+				dx_w = x - scx
+				dz_w = z - scz
+				d_w = math.hypot(dx_w, dz_w)
+				min_w = r + 1.22
+				if 0.0001 < d_w < min_w:
+					x = scx + (dx_w / d_w) * min_w
+					z = scz + (dz_w / d_w) * min_w
+
+				# 2. Walk-in Cottages (6.0m x 5.0m with 1.04m open front doorway at -Z)
+				house_count = 6 if s["is_town"] else 4
+				for i in range(house_count):
+					ang = (i / house_count) * math.pi * 2.0 + 0.35
+					hx = scx + math.cos(ang) * 16.5
+					hz = scz + math.sin(ang) * 16.5
+					if math.hypot(x - hx, z - hz) > 5.0:
+						continue
+					hyaw = math.atan2(-(scx - hx), -(scz - hz))
+					cos_y = math.cos(hyaw)
+					sin_y = math.sin(hyaw)
+					rel_x = x - hx
+					rel_z = z - hz
+					# World -> Cottage local frame (inverse Y rotation)
+					lx = rel_x * cos_y - rel_z * sin_y
+					lz = rel_x * sin_y + rel_z * cos_y
+
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.0, 3.0, 2.24, 2.52)    # Back wall
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.02, -2.74, -2.5, 2.5)  # Left wall
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, 2.74, 3.02, -2.5, 2.5)    # Right wall
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.0, -0.52, -2.52, -2.24)# Front-left
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, 0.52, 3.0, -2.52, -2.24)  # Front-right
+
+					# Cottage local -> World frame
+					x = hx + (lx * cos_y + lz * sin_y)
+					z = hz + (-lx * sin_y + lz * cos_y)
+
+				# 3. Perimeter Walls / Fences
+				seg_count = 28 if s["is_town"] else 24
+				perim_r = rad - 2.0
+				half_len = 2.2 if s["is_town"] else 1.55
+				half_thick = 0.32 if s["is_town"] else 0.16
+				for p_idx in range(seg_count):
+					pang = (p_idx / seg_count) * math.pi * 2.0
+					wx = scx + math.cos(pang) * perim_r
+					wz = scz + math.sin(pang) * perim_r
+					if self.world.sample_road_factor(wx, wz) > 0.25:
+						continue
+					if math.hypot(x - wx, z - wz) > half_len + 1.5:
+						continue
+					wyaw = math.atan2(-(scx - wx), -(scz - wz))
+					cos_y = math.cos(wyaw)
+					sin_y = math.sin(wyaw)
+					rel_x = x - wx
+					rel_z = z - wz
+					lx = rel_x * cos_y - rel_z * sin_y
+					lz = rel_x * sin_y + rel_z * cos_y
+					lx, lz = self._push_circle_from_aabb(lx, lz, r, -half_len, half_len, -half_thick, half_thick)
+					x = wx + (lx * cos_y + lz * sin_y)
+					z = wz + (-lx * sin_y + lz * cos_y)
+
+		return x, z
+
+
 	def step(self, dt: float) -> None:
-		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, and entity separation."""
+		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, building collisions, and entity separation."""
 		hwm = self.entities.high_water_mark
 		flags_arr = self.entities.flags
 		pos_arr = self.entities.pos
@@ -188,7 +292,6 @@ class PhysicsServer:
 							self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS, persist=False)
 							continue
 
-
 				ground_y = self.world.sample_height_exact(next_x, next_z)
 				if ground_y >= next_y:
 					f &= ~CFG.FLAG_PROJECTILE
@@ -211,6 +314,9 @@ class PhysicsServer:
 				vel_arr[idx, 2] = vz
 				self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=False)
 				continue
+
+			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
+				next_x, next_z = self._resolve_settlement_collisions(next_x, next_z, float(bounds_arr[idx, 0]))
 
 			was_grounded = (f & CFG.FLAG_GROUNDED) != 0
 			ground_y = self.world.sample_height_exact(next_x, next_z)
@@ -276,7 +382,6 @@ class PhysicsServer:
 				pos_arr[j, 2] += nz * overlap
 				self.entities.mark_dirty(i, CFG.DELTA_POS, persist=False)
 				self.entities.mark_dirty(j, CFG.DELTA_POS, persist=False)
-
 
 
 

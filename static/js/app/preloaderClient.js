@@ -52,6 +52,17 @@ export class PreloaderClient {
 		items.push({ priority: 1, type: 'geom', key: 'geom_arrow', tags: ['procedural', 'item', 'ammo'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_quiver', tags: ['procedural', 'item', 'container'] });
 
+		// Building geometries
+		items.push({ priority: 1, type: 'geom', key: 'geom_cottage', tags: ['procedural', 'structure'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_door_panel', tags: ['procedural', 'structure'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_watchtower', tags: ['procedural', 'structure'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_stone_wall', tags: ['procedural', 'structure'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_wood_fence', tags: ['procedural', 'structure'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_well', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_lantern_post', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_market_stall', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_bed', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_table', tags: ['procedural', 'prop'] });
 
 		// Flora, mineral & equipment geometries
 		items.push({ priority: 1, type: 'geom', key: 'geom_tree_conifer', tags: ['procedural', 'flora', 'instanced'] });
@@ -279,6 +290,122 @@ export class PreloaderClient {
 			pack.translate(0, 0.0, 0.08);
 			return pack;
 		}
+
+		if (key === 'geom_cottage') {
+			// Walk-in cottage (6.0m wide x 5.0m deep): foundation + 3 solid walls + front wall with 1.1m doorway gap + pitched roof
+			const plinth = new THREE.BoxGeometry(6.2, 0.25, 5.2);
+			plinth.translate(0, 0.05, 0);
+			const backWall = new THREE.BoxGeometry(6.0, 2.5, 0.24);
+			backWall.translate(0, 1.35, 2.38);
+			const leftWall = new THREE.BoxGeometry(0.24, 2.5, 5.0);
+			leftWall.translate(-2.88, 1.35, 0);
+			const rightWall = new THREE.BoxGeometry(0.24, 2.5, 5.0);
+			rightWall.translate(2.88, 1.35, 0);
+			const frontLeft = new THREE.BoxGeometry(2.36, 2.5, 0.24);
+			frontLeft.translate(-1.70, 1.35, -2.38);
+			const frontRight = new THREE.BoxGeometry(2.36, 2.5, 0.24);
+			frontRight.translate(1.70, 1.35, -2.38);
+			const lintel = new THREE.BoxGeometry(1.28, 0.42, 0.26);
+			lintel.translate(0, 2.39, -2.38);
+			const roofL = new THREE.BoxGeometry(3.8, 0.18, 5.6);
+			roofL.rotateZ(0.56);
+			roofL.translate(-1.55, 3.35, 0);
+			const roofR = new THREE.BoxGeometry(3.8, 0.18, 5.6);
+			roofR.rotateZ(-0.56);
+			roofR.translate(1.55, 3.35, 0);
+			return this._mergeSimpleGeometries([plinth, backWall, leftWall, rightWall, frontLeft, frontRight, lintel, roofL, roofR]);
+		}
+		if (key === 'geom_door_panel') {
+			// Pivot at left hinge (x = 0, y = 0 bottom); extends +1.0 along +X and +1.0 along +Y
+			const leaf = new THREE.BoxGeometry(1.0, 1.0, 1.0);
+			leaf.translate(0.50, 0.50, 0.0);
+			return leaf;
+		}
+		if (key === 'geom_watchtower') {
+			const shaft = new THREE.CylinderGeometry(1.9, 2.2, 6.2, 8);
+			shaft.translate(0, 3.1, 0);
+			const deck = new THREE.CylinderGeometry(2.45, 2.25, 0.45, 8);
+			deck.translate(0, 6.3, 0);
+			const roof = new THREE.ConeGeometry(2.65, 2.1, 8);
+			roof.translate(0, 7.55, 0);
+			return this._mergeSimpleGeometries([shaft, deck, roof]);
+		}
+		if (key === 'geom_stone_wall') {
+			const wall = new THREE.BoxGeometry(4.4, 2.8, 0.55);
+			wall.translate(0, 1.4, 0);
+			const coping = new THREE.BoxGeometry(4.5, 0.22, 0.72);
+			coping.translate(0, 2.88, 0);
+			return this._mergeSimpleGeometries([wall, coping]);
+		}
+		if (key === 'geom_wood_fence') {
+			const postL = new THREE.BoxGeometry(0.14, 1.15, 0.14);
+			postL.translate(-1.45, 0.55, 0);
+			const postR = new THREE.BoxGeometry(0.14, 1.15, 0.14);
+			postR.translate(1.45, 0.55, 0);
+			const railTop = new THREE.BoxGeometry(3.1, 0.10, 0.08);
+			railTop.translate(0, 0.92, 0);
+			const railBot = new THREE.BoxGeometry(3.1, 0.10, 0.08);
+			railBot.translate(0, 0.48, 0);
+			return this._mergeSimpleGeometries([postL, postR, railTop, railBot]);
+		}
+		if (key === 'geom_well') {
+			const rim = new THREE.CylinderGeometry(1.15, 1.25, 0.95, 12);
+			rim.translate(0, 0.47, 0);
+			const postL = new THREE.BoxGeometry(0.14, 1.85, 0.14);
+			postL.translate(-0.98, 1.35, 0);
+			const postR = new THREE.BoxGeometry(0.14, 1.85, 0.14);
+			postR.translate(0.98, 1.35, 0);
+			const canopy = new THREE.ConeGeometry(1.45, 0.95, 4);
+			canopy.rotateY(Math.PI * 0.25);
+			canopy.translate(0, 2.55, 0);
+			return this._mergeSimpleGeometries([rim, postL, postR, canopy]);
+		}
+		if (key === 'geom_lantern_post') {
+			const pole = new THREE.CylinderGeometry(0.06, 0.09, 3.1, 6);
+			pole.translate(0, 1.55, 0);
+			const arm = new THREE.BoxGeometry(0.08, 0.08, 0.55);
+			arm.translate(0, 3.02, -0.22);
+			const lamp = new THREE.BoxGeometry(0.24, 0.30, 0.24);
+			lamp.translate(0, 2.80, -0.44);
+			return this._mergeSimpleGeometries([pole, arm, lamp]);
+		}
+		if (key === 'geom_market_stall') {
+			const counter = new THREE.BoxGeometry(3.2, 0.85, 1.2);
+			counter.translate(0, 0.42, 0);
+			const postFL = new THREE.BoxGeometry(0.12, 2.3, 0.12);
+			postFL.translate(-1.5, 1.15, -0.5);
+			const postFR = new THREE.BoxGeometry(0.12, 2.3, 0.12);
+			postFR.translate(1.5, 1.15, -0.5);
+			const postBL = new THREE.BoxGeometry(0.12, 2.6, 0.12);
+			postBL.translate(-1.5, 1.30, 0.5);
+			const postBR = new THREE.BoxGeometry(0.12, 2.6, 0.12);
+			postBR.translate(1.5, 1.30, 0.5);
+			const awning = new THREE.BoxGeometry(3.5, 0.10, 1.75);
+			awning.rotateX(-0.22);
+			awning.translate(0, 2.45, 0);
+			return this._mergeSimpleGeometries([counter, postFL, postFR, postBL, postBR, awning]);
+		}
+		if (key === 'geom_bed') {
+			const frame = new THREE.BoxGeometry(1.15, 0.36, 2.05);
+			frame.translate(0, 0.18, 0);
+			const pillow = new THREE.BoxGeometry(0.85, 0.14, 0.42);
+			pillow.translate(0, 0.41, 0.72);
+			return this._mergeSimpleGeometries([frame, pillow]);
+		}
+		if (key === 'geom_table') {
+			const top = new THREE.BoxGeometry(1.45, 0.10, 0.95);
+			top.translate(0, 0.78, 0);
+			const leg1 = new THREE.BoxGeometry(0.10, 0.78, 0.10);
+			leg1.translate(-0.62, 0.39, -0.38);
+			const leg2 = new THREE.BoxGeometry(0.10, 0.78, 0.10);
+			leg2.translate(0.62, 0.39, -0.38);
+			const leg3 = new THREE.BoxGeometry(0.10, 0.78, 0.10);
+			leg3.translate(-0.62, 0.39, 0.38);
+			const leg4 = new THREE.BoxGeometry(0.10, 0.78, 0.10);
+			leg4.translate(0.62, 0.39, 0.38);
+			return this._mergeSimpleGeometries([top, leg1, leg2, leg3, leg4]);
+		}
+
 
 		if (key === 'geom_chest') {
 			const box = new THREE.BoxGeometry(0.95, 0.65, 0.60);
