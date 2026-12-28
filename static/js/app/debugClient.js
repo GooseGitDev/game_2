@@ -1,12 +1,15 @@
 /**
  * debugClient.js
  * Modular, completely detachable debug hub.
- * Provides live performance/network telemetry, 3D visual gizmos (chunk borders,
- * collision capsules, socket axes), Free Cam toggle, and runtime sliders.
+ * Provides live telemetry, 3D wireframe collision gizmos for entities AND world structures/props,
+ * working Fog slider, complete 1..N archetype spawner, Look-At Target Inspector popup,
+ * and quick-teleport helpers for nearest Sea Port / City.
  */
 
 import * as THREE from 'three';
 import { CONFIG } from './configClient.js';
+import { generateProceduralNpcName } from './worldClient.js';
+
 
 export class DebugClient {
 	constructor(mountEl, game) {
@@ -17,6 +20,7 @@ export class DebugClient {
 		this.showChunkBorders = false;
 		this.showCapsules = false;
 		this.showSocketAxes = false;
+		this.showInspector = true;
 
 		this._frameCounter = 0;
 		this._fpsAccum = 0;
@@ -30,12 +34,16 @@ export class DebugClient {
 		this.gizmoGroup.add(this._chunkWireframe);
 
 		this._capsulePool = [];
+		this._boxWirePool = [];
 		this._axesPool = [];
+		this._raycaster = new THREE.Raycaster();
 
 		this.panelEl = null;
 		this.telemetryEl = null;
+		this.inspectorEl = null;
 		this._camBtn = null;
 		this._buildPanelUI();
+		this._buildInspectorUI();
 	}
 
 	_buildChunkBorderGizmo() {
@@ -47,18 +55,43 @@ export class DebugClient {
 		return lines;
 	}
 
+	_buildInspectorUI() {
+		if (!this.mountEl) return;
+		const box = document.createElement('div');
+		box.style.cssText = `
+			position: fixed;
+			left: 50%;
+			top: 56%;
+			transform: translateX(-50%);
+			background: rgba(12, 16, 24, 0.86);
+			border: 1px solid rgba(136, 192, 208, 0.45);
+			color: #eceff4;
+			font-family: monospace;
+			font-size: 11px;
+			padding: 6px 10px;
+			border-radius: 4px;
+			pointer-events: none;
+			white-space: pre;
+			line-height: 1.35;
+			display: none;
+			z-index: 40;
+		`;
+		document.body.appendChild(box);
+		this.inspectorEl = box;
+	}
+
 	_buildPanelUI() {
 		if (!this.mountEl) return;
 
 		const container = document.createElement('div');
 		container.style.cssText = `
-			background: rgba(12, 15, 22, 0.84);
+			background: rgba(12, 15, 22, 0.86);
 			border: 1px solid rgba(255, 255, 255, 0.18);
 			color: #d8dee9;
 			font-family: monospace;
 			font-size: 11px;
 			padding: 8px;
-			width: 255px;
+			width: 268px;
 			border-radius: 4px;
 		`;
 
@@ -102,9 +135,12 @@ export class DebugClient {
 		};
 
 		btnRow.appendChild(makeToggle('Chunks', () => this.showChunkBorders, (v) => { this.showChunkBorders = v; }));
-		btnRow.appendChild(makeToggle('Capsules', () => this.showCapsules, (v) => { this.showCapsules = v; }));
+		btnRow.appendChild(makeToggle('Wireframes', () => this.showCapsules, (v) => { this.showCapsules = v; }));
 		btnRow.appendChild(makeToggle('Sockets', () => this.showSocketAxes, (v) => { this.showSocketAxes = v; }));
-		btnRow.appendChild(makeToggle('Touch Pad', () => this.game.input.isMobileMode, (v) => { this.game.input.setMobileOverlayVisible(v); }));
+		btnRow.appendChild(makeToggle('Inspector', () => this.showInspector, (v) => {
+			this.showInspector = v;
+			if (!v && this.inspectorEl) this.inspectorEl.style.display = 'none';
+		}));
 
 		this._camBtn = makeToggle('Cam: 1st [F5]', () => !this.game.isFirstPerson, (v) => {
 			this.game.isFirstPerson = !v;
@@ -117,6 +153,31 @@ export class DebugClient {
 
 		body.appendChild(btnRow);
 
+		// Quick Explorer Teleport Buttons (Nearest Port / Nearest City)
+		const navRow = document.createElement('div');
+		navRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px;';
+
+		const makeActionBtn = (label, onClick) => {
+			const b = document.createElement('button');
+			b.textContent = label;
+			b.style.cssText = 'background:#3b4252;color:#88c0d0;border:1px solid #4c566a;font-size:10px;padding:4px;cursor:pointer;';
+			b.addEventListener('click', onClick);
+			return b;
+		};
+
+		navRow.appendChild(makeActionBtn('Jump: Port', () => this._jumpToSettlement(true)));
+		navRow.appendChild(makeActionBtn('Jump: City', () => this._jumpToSettlement(false)));
+		body.appendChild(navRow);
+
+		this.npcPaused = false;
+		const freezeBtn = makeToggle('Freeze NPCs', () => this.npcPaused, (v) => {
+			this.npcPaused = v;
+			this.game.network.sendDebugSpawn(0xFFFF);
+		});
+		freezeBtn.style.gridColumn = 'span 2';
+		navRow.appendChild(freezeBtn);
+
+
 		// Runtime Float Sliders
 		body.appendChild(this._makeSlider('Move Speed', 0.5, 50.0, 0.5, this.game.moveSpeedMult, (val) => {
 			this.game.moveSpeedMult = val;
@@ -127,7 +188,9 @@ export class DebugClient {
 			this.game.render.camera.updateProjectionMatrix();
 		}));
 
-		body.appendChild(this._makeSlider('Fog', 0.0, 0.025, 0.0005, this.game.render.scene.fog.density, (val) => {
+		const initFog = this.game.render._baseFogDensity !== undefined ? this.game.render._baseFogDensity : this.game.render.scene.fog.density;
+		body.appendChild(this._makeSlider('Fog', 0.0, 0.025, 0.0005, initFog, (val) => {
+			this.game.render._baseFogDensity = val;
 			this.game.render.scene.fog.density = val;
 		}));
 
@@ -135,13 +198,15 @@ export class DebugClient {
 			this.game.input.mouseSensitivity = val;
 		}));
 
-		// Debug Entity & Object Spawner
+		// Complete Archetype Spawner (All 1..N entities, items, buildings & port structures)
 		const spawnRow = document.createElement('div');
 		spawnRow.style.cssText = 'display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.14);align-items:center;';
 
 		const archSelect = document.createElement('select');
 		archSelect.style.cssText = 'flex:1;min-width:0;background:#1b222c;color:#eceff4;border:1px solid #4c566a;border-radius:3px;padding:3px;font-family:monospace;font-size:10px;';
-		for (let aid = 1; aid < this.game.schema.archetypeCount; aid++) {
+		const allIds = Object.keys(this.game.schema.idToMeta || {}).map(Number).sort((a, b) => a - b);
+		for (const aid of allIds) {
+			if (aid <= 0) continue;
 			const meta = this.game.schema.idToMeta[aid];
 			if (!meta) continue;
 			const opt = document.createElement('option');
@@ -166,6 +231,7 @@ export class DebugClient {
 				e.preventDefault();
 				const vis = container.style.display !== 'none';
 				container.style.display = vis ? 'none' : 'block';
+				if (vis && this.inspectorEl) this.inspectorEl.style.display = 'none';
 			}
 		});
 
@@ -173,6 +239,40 @@ export class DebugClient {
 		this.panelEl = container;
 	}
 
+	_jumpToSettlement(wantPort) {
+		const world = this.game.world;
+		const ent = this.game.entities;
+		const localIdx = ent.resolveIndex(this.game.network.localEntityHandle);
+		const curX = this.game.freeCamActive ? this.game.freeCamPos[0] : (localIdx ? ent.pos[localIdx * 3] : 0);
+		const curZ = this.game.freeCamActive ? this.game.freeCamPos[2] : (localIdx ? ent.pos[localIdx * 3 + 2] : 0);
+		const baseRx = Math.floor(curX / 1536.0);
+		const baseRz = Math.floor(curZ / 1536.0);
+
+		let found = null;
+		let bestD = Infinity;
+		for (let drx = -5; drx <= 5; drx++) {
+			for (let drz = -5; drz <= 5; drz++) {
+				const s = world.getSettlementAtRegion(baseRx + drx, baseRz + drz);
+				if (!s) continue;
+				world.getSettlementLayout(s);
+				if (wantPort && !s.isPort) continue;
+				if (!wantPort && s.tier < 1) continue;
+				const d = Math.hypot(s.cx - curX, s.cz - curZ);
+				if (d > 40.0 && bestD > d) {
+					bestD = d;
+					found = s;
+				}
+			}
+		}
+		if (!found) return;
+		const ty = world.sampleHeightExact(found.cx, found.cz - 4.0) + 1.5;
+		if (!this.game.freeCamActive) {
+			this.game.setFreeCam(true);
+		}
+		this.game.freeCamPos[0] = found.cx;
+		this.game.freeCamPos[1] = ty + 8.0;
+		this.game.freeCamPos[2] = found.cz - 4.0;
+	}
 
 	_makeSlider(label, min, max, step, initial, onChange) {
 		const wrap = document.createElement('div');
@@ -181,7 +281,7 @@ export class DebugClient {
 		const lbl = document.createElement('div');
 		lbl.style.cssText = 'display:flex;justify-content:space-between;font-size:10px;margin-bottom:2px;';
 		const valSpan = document.createElement('span');
-		valSpan.textContent = String(initial);
+		valSpan.textContent = Number(initial).toFixed(step >= 0.01 ? 1 : 4);
 		lbl.innerHTML = `<span>${label}</span>`;
 		lbl.appendChild(valSpan);
 
@@ -218,6 +318,9 @@ export class DebugClient {
 			this._frameCounter = 0;
 			this._fpsAccum = 0;
 			this._refreshTelemetryText();
+			if (this.showInspector) {
+				this._refreshInspector();
+			}
 		}
 
 		this._updateGizmos();
@@ -243,15 +346,138 @@ export class DebugClient {
 
 		const cx = Math.floor(px / CONFIG.CHUNK_SIZE);
 		const cz = Math.floor(pz / CONFIG.CHUNK_SIZE);
+		const rx = Math.floor(px / 1536.0);
+		const rz = Math.floor(pz / 1536.0);
+		const s = world.getSettlementAtRegion(rx, rz);
+		const settTag = s ? `T${s.tier}${s.isPort ? ' PORT' : ''} (${Math.round(Math.hypot(px - s.cx, pz - s.cz))}m)` : 'Wilderness';
 
 		this.telemetryEl.textContent = [
 			`FPS: ${this.fps} | RTT: ${net.rttMs.toFixed(1)}ms`,
 			`Tick: ${net.worldTick} | Ents: ${ent.activeCount}`,
 			`Pos: ${px.toFixed(1)}, ${py.toFixed(1)}, ${pz.toFixed(1)}`,
-			`Chunk: ${cx}, ${cz} | Origin: ${world.floatingOrigin[0]}, ${world.floatingOrigin[2]}`,
+			`Chunk: ${cx}, ${cz} | Region: ${settTag}`,
 			`Chunks: ${world.chunks.size} | Rigs: ${this.game.render.rigs.size}`,
 			`Net RX/TX: ${(net.bytesRx / 1024).toFixed(1)}K / ${(net.bytesTx / 1024).toFixed(1)}K`
 		].join('\n');
+	}
+
+	_refreshInspector() {
+		if (!this.inspectorEl || this.panelEl?.style.display === 'none') return;
+		const cam = this.game.render.camera;
+		const world = this.game.world;
+		const ent = this.game.entities;
+		const localIdx = ent.resolveIndex(this.game.network.localEntityHandle);
+
+		const origin = new THREE.Vector3();
+		const dir = new THREE.Vector3();
+		cam.getWorldPosition(origin);
+		cam.getWorldDirection(dir);
+
+		const wx0 = origin.x + world.floatingOrigin[0];
+		const wy0 = origin.y + world.floatingOrigin[1];
+		const wz0 = origin.z + world.floatingOrigin[2];
+
+		let bestEntity = null;
+		let bestEntDist = 35.0;
+		for (let idx = 1; idx !== ent.highWaterMark; idx++) {
+			if (idx === localIdx) continue;
+			const f = ent.flags[idx];
+			if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_RENDERABLE) === 0) continue;
+			if (ent.parentContainer[idx] !== CONFIG.NULL_ENTITY) continue;
+
+			const ex = ent.pos[idx * 3];
+			const ey = ent.pos[idx * 3 + 1] + (ent.bounds[idx * 2 + 1] || 0.9);
+			const ez = ent.pos[idx * 3 + 2];
+			const rad = Math.max(0.45, ent.bounds[idx * 2] || 0.45);
+
+			const vx = ex - wx0;
+			const vy = ey - wy0;
+			const vz = ez - wz0;
+			const t = vx * dir.x + vy * dir.y + vz * dir.z;
+			if (0.2 >= t || t >= bestEntDist) continue;
+			const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+			if ((rad + 0.25) * (rad + 0.25) >= perpSq) {
+				bestEntDist = t;
+				bestEntity = idx;
+			}
+		}
+
+		if (bestEntity !== null) {
+			const aid = ent.archetypeId[bestEntity];
+			const meta = this.game.schema.idToMeta[aid];
+			const h = ent.getHandle(bestEntity);
+			const f = ent.flags[bestEntity];
+			const isPlayer = (f & CONFIG.FLAG_PLAYER_OWNED) !== 0;
+			const isHumanoid = (aid === 1 || aid === 10 || aid === 11 || aid === 12);
+			const facId = ent.factionId[bestEntity];
+			const facNames = { 0: 'Neutral', 1: 'Imperial', 2: 'Outlaw', 3: 'Wild Fauna', 4: 'Xeno' };
+			const facLabel = facNames[facId] || `Faction #${facId}`;
+			const nameSeed = ent.seedObjIdx[bestEntity] || h;
+			const displayName = isPlayer
+				? `Player (${meta ? meta.name : 'Hero'})`
+				: (isHumanoid ? generateProceduralNpcName(nameSeed, aid) : (meta ? meta.name : 'Creature'));
+			const roleTag = isPlayer ? '[PLAYER]' : (isHumanoid ? `[${meta ? meta.name : 'Citizen'}]` : '[CREATURE]');
+			const ex = ent.pos[bestEntity * 3];
+			const ey = ent.pos[bestEntity * 3 + 1];
+			const ez = ent.pos[bestEntity * 3 + 2];
+			this.inspectorEl.textContent = [
+				`${displayName} ${roleTag}`,
+				`Faction: ${facLabel} | Archetype: #${aid} | Dist: ${bestEntDist.toFixed(1)}m`,
+				`Pos: (${ex.toFixed(1)}, ${ey.toFixed(1)}, ${ez.toFixed(1)}) | NetID: ${h}`
+			].join('\n');
+			this.inspectorEl.style.display = 'block';
+			return;
+		}
+
+
+
+		const rx = Math.floor(wx0 / 1536.0);
+		const rz = Math.floor(wz0 / 1536.0);
+		const s = world.getSettlementAtRegion(rx, rz);
+		if (s) {
+			const layout = world.getSettlementLayout(s);
+			let bestObj = null;
+			let bestObjDist = 45.0;
+
+			const checkBox = (label, aid, ox, oy, oz, hw, hd, hh) => {
+				const vx = ox - wx0;
+				const vy = (oy + hh * 0.5) - wy0;
+				const vz = oz - wz0;
+				const t = vx * dir.x + vy * dir.y + vz * dir.z;
+				if (0.5 >= t || t >= bestObjDist) return;
+				const boundR = Math.hypot(hw, hd) + 0.5;
+				const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+				if (boundR * boundR >= perpSq) {
+					bestObjDist = t;
+					bestObj = { label, aid, ox, oy, oz, hw, hd, hh };
+				}
+			};
+
+			for (const b of layout.buildings) {
+				const meta = this.game.schema.idToMeta[b.aid];
+				checkBox(meta ? meta.name : b.shape, b.aid, b.x, b.y, b.z, b.halfW, b.halfD, b.height || 3.0);
+			}
+			for (const p of layout.props) {
+				const meta = this.game.schema.idToMeta[p.aid];
+				checkBox(meta ? meta.name : p.shape, p.aid, p.x, p.y, p.z, p.radius || 1.0, p.radius || 1.0, p.height || 2.0);
+			}
+			for (const w of layout.walls) {
+				const meta = this.game.schema.idToMeta[w.aid];
+				checkBox(meta ? meta.name : w.shape, w.aid, w.x, w.y, w.z, w.halfW, w.halfD, 2.5);
+			}
+
+			if (bestObj) {
+				this.inspectorEl.textContent = [
+					`[OBJECT] ${bestObj.label} (#${bestObj.aid})`,
+					`Size: ${(bestObj.hw * 2).toFixed(1)}m x ${(bestObj.hd * 2).toFixed(1)}m x ${bestObj.hh.toFixed(1)}m | Dist: ${bestObjDist.toFixed(1)}m`,
+					`Pos: (${bestObj.ox.toFixed(1)}, ${bestObj.oy.toFixed(1)}, ${bestObj.oz.toFixed(1)})`
+				].join('\n');
+				this.inspectorEl.style.display = 'block';
+				return;
+			}
+		}
+
+		this.inspectorEl.style.display = 'none';
 	}
 
 	_updateGizmos() {
@@ -271,6 +497,7 @@ export class DebugClient {
 		}
 
 		let capUsed = 0;
+		let boxUsed = 0;
 		let axesUsed = 0;
 
 		if (this.showCapsules || this.showSocketAxes) {
@@ -303,7 +530,6 @@ export class DebugClient {
 					}
 				}
 
-
 				if (this.showSocketAxes) {
 					const rig = this.game.render.rigs.get(idx);
 					if (rig) {
@@ -318,15 +544,50 @@ export class DebugClient {
 			}
 		}
 
-		for (let i = capUsed; i !== this._capsulePool.length; i++) {
-			this._capsulePool[i].visible = false;
+		if (this.showCapsules) {
+			const px = this.game.freeCamActive ? this.game.freeCamPos[0] : (localIdx ? ent.pos[localIdx * 3] : 0);
+			const pz = this.game.freeCamActive ? this.game.freeCamPos[2] : (localIdx ? ent.pos[localIdx * 3 + 2] : 0);
+			const rx = Math.floor(px / 1536.0);
+			const rz = Math.floor(pz / 1536.0);
+			const s = world.getSettlementAtRegion(rx, rz);
+			if (s && 260.0 >= Math.hypot(px - s.cx, pz - s.cz)) {
+				const layout = world.getSettlementLayout(s);
+				for (const b of layout.buildings) {
+					if (Math.abs(b.x - px) > 75.0 || Math.abs(b.z - pz) > 75.0) continue;
+					const wm = this._acquireBoxWire(boxUsed++, 0xa3be8c);
+					const bh = b.height || 3.2;
+					wm.visible = true;
+					wm.position.set(b.x - world.floatingOrigin[0], b.y + bh * 0.5 - world.floatingOrigin[1], b.z - world.floatingOrigin[2]);
+					wm.rotation.set(0, b.yaw, 0);
+					wm.scale.set(b.halfW * 2.0, bh, b.halfD * 2.0);
+				}
+				for (const w of layout.walls) {
+					if (Math.abs(w.x - px) > 65.0 || Math.abs(w.z - pz) > 65.0) continue;
+					const wm = this._acquireBoxWire(boxUsed++, 0x88c0d0);
+					const wh = w.shape === 'stone_wall' ? 2.95 : 1.05;
+					wm.visible = true;
+
+					wm.position.set(w.x - world.floatingOrigin[0], w.y + wh * 0.5 - world.floatingOrigin[1], w.z - world.floatingOrigin[2]);
+					wm.rotation.set(0, w.yaw, 0);
+					wm.scale.set(w.halfW * 2.0, wh, w.halfD * 2.0);
+				}
+				for (const p of layout.props) {
+					if (!p.radius || Math.abs(p.x - px) > 65.0 || Math.abs(p.z - pz) > 65.0) continue;
+					const wm = this._acquireBoxWire(boxUsed++, 0xd08770);
+					const ph = p.height || 2.4;
+					wm.visible = true;
+					wm.position.set(p.x - world.floatingOrigin[0], p.y + ph * 0.5 - world.floatingOrigin[1], p.z - world.floatingOrigin[2]);
+					wm.rotation.set(0, p.yaw, 0);
+					wm.scale.set(p.radius * 2.0, ph, p.radius * 2.0);
+				}
+			}
 		}
-		for (let i = axesUsed; i !== this._axesPool.length; i++) {
-			this._axesPool[i].visible = false;
-		}
+
+		for (let i = capUsed; i !== this._capsulePool.length; i++) this._capsulePool[i].visible = false;
+		for (let i = boxUsed; i !== this._boxWirePool.length; i++) this._boxWirePool[i].visible = false;
+		for (let i = axesUsed; i !== this._axesPool.length; i++) this._axesPool[i].visible = false;
 	}
 
-    
 	_acquireCapsuleMesh(slot) {
 		while (slot >= this._capsulePool.length) {
 			const geo = new THREE.CylinderGeometry(0.5, 0.5, 1.0, 10, 1, true);
@@ -336,6 +597,19 @@ export class DebugClient {
 			this._capsulePool.push(m);
 		}
 		return this._capsulePool[slot];
+	}
+
+	_acquireBoxWire(slot, hexColor) {
+		while (slot >= this._boxWirePool.length) {
+			const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.0, 1.0, 1.0));
+			const mat = new THREE.LineBasicMaterial({ color: hexColor });
+			const lines = new THREE.LineSegments(geo, mat);
+			this.gizmoGroup.add(lines);
+			this._boxWirePool.push(lines);
+		}
+		const item = this._boxWirePool[slot];
+		item.material.color.setHex(hexColor);
+		return item;
 	}
 
 	_acquireAxesHelper(slot) {
@@ -350,18 +624,10 @@ export class DebugClient {
 	detach() {
 		this.enabled = false;
 		this.game.render.scene.remove(this.gizmoGroup);
-		if (this.panelEl && this.panelEl.parentNode) {
-			this.panelEl.parentNode.removeChild(this.panelEl);
-		}
+		if (this.panelEl && this.panelEl.parentNode) this.panelEl.parentNode.removeChild(this.panelEl);
+		if (this.inspectorEl && this.inspectorEl.parentNode) this.inspectorEl.parentNode.removeChild(this.inspectorEl);
 	}
 }
-
-
-
-
-
-
-
 
 
 

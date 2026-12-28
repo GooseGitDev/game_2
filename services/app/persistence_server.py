@@ -166,13 +166,16 @@ class PersistenceServer:
 				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS | CFG.DELTA_POS, persist=True)
 				return existing, False
 
-		# First-time account spawn with varied humanoid body form (Male, Female, Youth)
-		sx, sy, sz = self.world.find_safe_spawn_point(0.0, 0.0)
+		# Spawn directly on the open cobblestone plaza inside Starter Town (0, 0)
+		s0 = self.world.get_settlement_at_region(0, 0)
 		uhash = hash(user_id)
 		angle = (uhash & 0xFFFF) / 65536.0 * 6.2831853
-		sx += 2.5 * __import__("math").cos(angle)
-		sz += 2.5 * __import__("math").sin(angle)
+		base_x = (float(s0["cx"]) + 3.5) if s0 is not None else 143.5
+		base_z = (float(s0["cz"]) + 3.5) if s0 is not None else 143.5
+		sx = base_x + 2.2 * __import__("math").cos(angle)
+		sz = base_z + 2.2 * __import__("math").sin(angle)
 		sy = self.world.sample_height_exact(sx, sz) + 0.05
+
 
 		body_choices = [
 			self.entities.schema.key_to_id.get("humanoid_imperial_male", 1),
@@ -225,10 +228,10 @@ class PersistenceServer:
 
 			self.entities.mark_dirty(idx, 0xFFFF, persist=True)
 
-
 		self.user_to_handle[user_id] = handle
 		self.handle_to_user[handle] = user_id
 		return handle, True
+
 
 
 	def set_player_sleeper(self, user_id: str) -> None:

@@ -16,7 +16,7 @@ CHUNK_SIZE: int = 64
 CHUNK_RESOLUTION: int = 32
 CHUNK_VERTEX_STRIDE: float = float(CHUNK_SIZE) / float(CHUNK_RESOLUTION)
 AOI_CELL_SIZE: int = 128
-AOI_RADIUS_CELLS: int = 2
+AOI_RADIUS_CELLS: int = 4
 WORLD_SUBTICKS_PER_DAY: int = 72000  # 1 real hour = 24h in-game at 20Hz
 GRAVITY: float = -24.0
 

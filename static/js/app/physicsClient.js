@@ -95,16 +95,25 @@ export class PhysicsClient {
 			}
 		}
 
+		const curMult = Math.max(1.0, this.history[latestSeq % HISTORY_SIZE]?.speedMult || 1.0);
+		const deadzone = 0.30 * curMult;
 		const errX = this.entities.pos[p3] - predX;
 		const errY = this.entities.pos[p3 + 1] - predY;
 		const errZ = this.entities.pos[p3 + 2] - predZ;
 		const errDist = Math.hypot(errX, errY, errZ);
 
-		if (errDist > 0.002 && 3.5 > errDist) {
-			this.entities.pos[p3] = predX + errX * 0.35;
-			this.entities.pos[p3 + 1] = predY + errY * 0.35;
-			this.entities.pos[p3 + 2] = predZ + errZ * 0.35;
+		if (deadzone >= errDist) {
+			this.entities.pos[p3] = predX;
+			this.entities.pos[p3 + 1] = predY;
+			this.entities.pos[p3 + 2] = predZ;
+		} else {
+			const alpha = errDist > 6.0 ? 0.5 : 0.12;
+			this.entities.pos[p3] = predX + errX * alpha;
+			this.entities.pos[p3 + 1] = predY + errY * alpha;
+			this.entities.pos[p3 + 2] = predZ + errZ * alpha;
 		}
+
+
 	}
 
 	// _stepSingleActor(idx, moveX, moveY, yaw, pitch, buttons, dt, speedMult = 1.0) {
@@ -231,11 +240,20 @@ export class PhysicsClient {
 
 		vy += CONFIG.GRAVITY * dt;
 
-		const nextX = this.entities.pos[p3] + vx * dt;
-		let nextY = this.entities.pos[p3 + 1] + vy * dt;
-		const nextZ = this.entities.pos[p3 + 2] + vz * dt;
+		const oldY = this.entities.pos[p3 + 1];
+		let nextX = this.entities.pos[p3] + vx * dt;
+		let nextY = oldY + vy * dt;
+		let nextZ = this.entities.pos[p3 + 2] + vz * dt;
 
-		const groundY = this.world.sampleHeightExact(nextX, nextZ);
+		let surfY = -9999.0;
+		if (this.world.resolveSettlementCollisions) {
+			const resolved = this.world.resolveSettlementCollisions(nextX, oldY, nextZ, this.entities.bounds[y2] || 0.34);
+			nextX = resolved[0];
+			nextZ = resolved[1];
+			surfY = resolved[2];
+		}
+
+		const groundY = Math.max(this.world.sampleHeightExact(nextX, nextZ), surfY);
 		if (groundY >= nextY) {
 			nextY = groundY;
 			vy = 0.0;

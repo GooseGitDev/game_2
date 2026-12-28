@@ -96,9 +96,9 @@ export class GameClient {
 		if (!this._running) return;
 		requestAnimationFrame((t) => this._frameLoop(t));
 
-		const rawDt = Math.min(0.1, Math.max(0.0, (now - this._lastTime) * 0.001));
+		const rawDt = Math.min(0.05, Math.max(0.0, (now - this._lastTime) * 0.001));
 		this._lastTime = now;
-		this._accum += rawDt;
+		this._accum = Math.min(0.05, this._accum + rawDt);
 
 		const fixedDt = CONFIG.CLIENT_FIXED_DT;
 		const localIdx = this.entities.resolveIndex(this.network.localEntityHandle);
@@ -138,10 +138,13 @@ export class GameClient {
 			this.debug.update(rawDt);
 		}
 
-        if (this.inventory) this.inventory.update();
-        
+		if (this.inventory) {
+			this.inventory.update();
+		}
+
 		this.render.render();
 	}
+
 
 	_fixedStep(dt, localIdx) {
 		const frame = this.input.pollInputFrame(dt);

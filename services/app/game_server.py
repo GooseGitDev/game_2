@@ -6,7 +6,8 @@ systemic AI/combat, binary AOI netcode, and periodic delta-only DB flushes.
 """
 
 import asyncio
-from concurrent.futures import ProcessPoolExecutor
+# from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import math
 import struct
@@ -59,7 +60,9 @@ class GameServer:
 		if self._running:
 			return
 		self._running = True
-		self._worker_pool = ProcessPoolExecutor(max_workers=2)
+		# self._worker_pool = ProcessPoolExecutor(max_workers=2)
+		self._worker_pool = ThreadPoolExecutor(max_workers=2)
+
 		await self.persistence.start()
 
 		# Pre-warm origin chunks & seed initial ambient wildlife/patrols if world is fresh
@@ -83,11 +86,27 @@ class GameServer:
 				pass
 			self._loop_task = None
 
+		for session in list(self.network.sessions.values()):
+			try:
+				await session.websocket.close()
+			except Exception:
+				pass
+		self.network.sessions.clear()
+
 		await self.persistence.stop()
 		if self._worker_pool is not None:
-			self._worker_pool.shutdown(wait=False)
+			procs = getattr(self._worker_pool, "_processes", None)
+			if procs:
+				for p in list(procs.values()):
+					try:
+						p.terminate()
+					except Exception:
+						pass
+			self._worker_pool.shutdown(wait=False, cancel_futures=True)
 			self._worker_pool = None
+
 		logger.info("GameServer stopped cleanly.")
+
 
 	def _seed_initial_ecosystem(self) -> None:
 		"""Populates initial systemic wildlife, xeno patrols, and lootable world containers."""
@@ -120,8 +139,12 @@ class GameServer:
 
 		idx = self.entities.resolve_index(handle)
 		if idx != 0:
-			cx, cz = self.world.world_to_chunk(float(self.entities.pos[idx, 0]), float(self.entities.pos[idx, 2]))
+			px = float(self.entities.pos[idx, 0])
+			pz = float(self.entities.pos[idx, 2])
+			cx, cz = self.world.world_to_chunk(px, pz)
 			self._ensure_chunks_around(cx, cz)
+			self.world.ensure_settlement_citizens_spawned(px, pz)
+
 
 		welcome_bytes = self.network.build_welcome_packet(self.systems.world_tick, self.world_seed, handle)
 		await websocket.send_bytes(welcome_bytes)
@@ -134,12 +157,14 @@ class GameServer:
 		self.persistence.set_player_sleeper(user_id)
 
 	def _ensure_chunks_around(self, center_cx: int, center_cz: int) -> None:
-		"""Schedules missing chunks around active players onto the worker process pool."""
-		if self._worker_pool is None:
+		"""Schedules missing chunks around active players onto the worker pool with backpressure."""
+		if self._worker_pool is None or len(self._pending_chunks) >= 4:
 			return
 		loop = asyncio.get_running_loop()
-		for ox in range(-2, 3):
-			for oz in range(-2, 3):
+		for ox in range(-1, 2):
+			for oz in range(-1, 2):
+				if len(self._pending_chunks) >= 4:
+					return
 				key = (center_cx + ox, center_cz + oz)
 				if key in self.world.chunks or key in self._pending_chunks:
 					continue
@@ -155,6 +180,7 @@ class GameServer:
 				)
 				fut.add_done_callback(lambda f, k=key: self._on_worker_chunk_ready(k, f))
 
+
 	def _on_worker_chunk_ready(self, key: Tuple[int, int], fut: asyncio.Future) -> None:
 		self._pending_chunks.discard(key)
 		try:
@@ -165,6 +191,8 @@ class GameServer:
 				if ((cx * 73856093) ^ (cz * 19349663)) % 3 == 0:
 					wx = float(cx * CFG.CHUNK_SIZE) + 32.0
 					wz = float(cz * CFG.CHUNK_SIZE) + 32.0
+					if self.world.is_inside_settlement(wx, wz):
+						return
 					wy = self.world.sample_height_exact(wx, wz)
 					if wy >= 1.5 and 48.0 >= wy:
 						is_xeno = ((cx + cz) & 3) == 0
@@ -176,7 +204,6 @@ class GameServer:
 
 
 	async def handle_client_packet(self, user_id: str, data: bytes) -> None:
-
 		"""Routes inbound binary opcodes from an authenticated WebSocket client."""
 		if 5 > len(data):
 			return
@@ -203,13 +230,11 @@ class GameServer:
 					if is_primary:
 						self.systems.perform_primary_attack(p_idx)
 
-
 		elif opcode == CFG.OP_C_INTERACT and len(data) >= INTERACT_STRUCT.size:
 			_, _, mode, target_handle, cx, cz, obj_idx = INTERACT_STRUCT.unpack_from(data, 0)
 			if p_idx != 0:
 				p_handle = self.entities.make_handle(p_idx)
 				self._handle_interact(p_idx, p_handle, mode, target_handle, cx, cz, obj_idx)
-
 
 		elif opcode == CFG.OP_C_INVENTORY_ACTION and len(data) >= INV_ACTION_STRUCT.size:
 			_, _, act_type, item_h, sock_idx, _ = INV_ACTION_STRUCT.unpack_from(data, 0)
@@ -228,7 +253,15 @@ class GameServer:
 
 		elif opcode == CFG.OP_C_DEBUG_SPAWN and len(data) >= 7:
 			_, _, spawn_aid = struct.unpack_from(LE + "BIH", data, 0)
-			if p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
+			if spawn_aid == 0xFFFF:
+				self.systems.ai_paused = not self.systems.ai_paused
+				if self.systems.ai_paused:
+					for idx in range(1, self.entities.high_water_mark):
+						if (int(self.entities.flags[idx]) & CFG.FLAG_AI_AGENT) != 0:
+							self.entities.vel[idx, 0] = 0.0
+							self.entities.vel[idx, 2] = 0.0
+							self.entities.mark_dirty(idx, CFG.DELTA_VEL, persist=False)
+			elif p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
 				yaw = float(self.entities.yaw_pitch[p_idx, 0])
 				sx = float(self.entities.pos[p_idx, 0]) - math.sin(yaw) * 2.2
 				sz = float(self.entities.pos[p_idx, 2]) - math.cos(yaw) * 2.2
@@ -243,11 +276,11 @@ class GameServer:
 					extra_flags=CFG.FLAG_DIRTY_NET
 				)
 
-
 		elif opcode == CFG.OP_C_PING and len(data) >= PING_STRUCT.size:
 			_, _, client_ms = PING_STRUCT.unpack_from(data, 0)
 			pong = self.network.build_pong_packet(self.systems.world_tick, client_ms)
 			asyncio.create_task(self._safe_send(session.websocket, pong))
+
 
 
 	def _handle_interact(
@@ -339,16 +372,22 @@ class GameServer:
 			self.systems.step(dt)
 			self.physics.step(dt)
 
-			# 2. Rebuild AOI Spatial Hash & Ensure Chunks Around Active Players
+			# 2. Rebuild AOI Spatial Hash & Ensure Chunks / Citizens Around Active Players
 			self.network.rebuild_aoi_grid()
+			player_positions: List[Tuple[float, float]] = []
 			for session in list(self.network.sessions.values()):
 				p_idx = self.entities.resolve_index(session.entity_handle)
 				if p_idx != 0:
-					cx, cz = self.world.world_to_chunk(
-						float(self.entities.pos[p_idx, 0]),
-						float(self.entities.pos[p_idx, 2]),
-					)
+					px = float(self.entities.pos[p_idx, 0])
+					pz = float(self.entities.pos[p_idx, 2])
+					player_positions.append((px, pz))
+					cx, cz = self.world.world_to_chunk(px, pz)
 					self._ensure_chunks_around(cx, cz)
+
+			# if player_positions and (self.systems.world_tick % 40) == 0:
+			if player_positions and (self.systems.world_tick % 10) == 0:
+				self.world.sync_citizens_around_players(player_positions)
+
 
 			# 3. Broadcast AOI Binary Snapshots to Connected Clients
 			wtick = self.systems.world_tick

@@ -226,7 +226,7 @@ export class NetworkClient {
 		let off = 7;
 
 		for (let i = 0; i < count; i++) {
-			if (off + 53 > view.byteLength) break;
+			if (off + 56 > view.byteLength) break;
 
 			const handle = view.getUint32(off, true);
 			const aid = view.getUint16(off + 4, true);
@@ -246,6 +246,13 @@ export class NetworkClient {
 			if (idx !== 0) {
 				this.entities.flags[idx] = flags;
 				this.entities.parentContainer[idx] = parent;
+				if (this.entities.seedObjIdx[idx] === 0) {
+					const sx = Math.round(px) | 0;
+					const sz = Math.round(pz) | 0;
+					let h = (Math.imul(sx, 374761393) + Math.imul(sz, 668265263) + Math.imul(aid, 1442695041)) >>> 0;
+					h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+					this.entities.seedObjIdx[idx] = ((h ^ (h >>> 16)) & 0xFFFF) || 1;
+				}
 				const q4 = idx * 4;
 				this.entities.rot[q4] = qx;
 				this.entities.rot[q4 + 1] = qy;
@@ -387,13 +394,18 @@ export class NetworkClient {
 			if (idx === 0) continue;
 
 			if (idx === localIdx && (mask & CONFIG.DELTA_POS) !== 0) {
+				const lp3 = localIdx * 3;
+				const hasVel = (mask & CONFIG.DELTA_VEL) !== 0;
 				this.physics.reconcile(
 					localIdx,
 					ackSeq,
 					px, py, pz,
-					vx, vy, vz,
+					hasVel ? vx : this.entities.vel[lp3],
+					hasVel ? vy : this.entities.vel[lp3 + 1],
+					hasVel ? vz : this.entities.vel[lp3 + 2],
 					this.lastSentSeq || ackSeq
 				);
+
 			} else if ((mask & CONFIG.DELTA_POS) !== 0) {
 				this.entities.pushNetworkTransform(
 					idx,

@@ -55,6 +55,9 @@ class SystemServer:
 
 		self.bow_draw_ticks = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint16)
 
+		self.ai_paused: bool = False
+
+
 		self.ai_target = np.zeros(CFG.MAX_ENTITIES, dtype=np.uint32)
 		self.ai_home_pos = np.zeros((CFG.MAX_ENTITIES, 3), dtype=np.float64)
 
@@ -276,8 +279,9 @@ class SystemServer:
 			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0 and (self.world_tick % 20) == 0:
 				self._step_bleeding(idx)
 
-			if (f & CFG.FLAG_AI_AGENT) != 0 and (f & CFG.FLAG_DEAD) == 0 and ((self.world_tick + idx) % 4) == 0:
+			if not self.ai_paused and (f & CFG.FLAG_AI_AGENT) != 0 and (f & CFG.FLAG_DEAD) == 0 and ((self.world_tick + idx) % 4) == 0:
 				self._step_ai_agent(idx)
+
 
 	def _step_bleeding(self, idx: int) -> None:
 		aid = int(self.entities.archetype_id[idx])
@@ -314,7 +318,7 @@ class SystemServer:
 					t_idx = 0
 					self.ai_target[idx] = CFG.NULL_ENTITY
 
-		if t_idx == 0:
+		if t_idx == 0 and my_fac != 1:
 			best_dist = 22.0
 			for other in range(1, self.entities.high_water_mark):
 				if other == idx:
@@ -345,14 +349,31 @@ class SystemServer:
 				self.physics.apply_actor_input(idx, 0.0, 0.0, yaw, 0.0, CFG.BTN_PRIMARY, 0)
 				self.perform_primary_attack(idx)
 		else:
-			angle = (self.day_fraction * math.tau * 4.0) + float(idx)
-			goal_x = float(self.ai_home_pos[idx, 0]) + math.cos(angle) * 8.0
-			goal_z = float(self.ai_home_pos[idx, 2]) + math.sin(angle) * 8.0
-			dx = goal_x - ax
-			dz = goal_z - az
-			if math.hypot(dx, dz) > 1.5:
-				yaw = math.atan2(-dx, -dz)
-				self.physics.apply_actor_input(idx, 0.0, 0.45, yaw, 0.0, CFG.BTN_NONE, 0)
+			if my_fac == 1:
+				phase = (self.world_tick // 120) + idx * 7
+				if (phase % 3) == 0:
+					if abs(float(self.entities.vel[idx, 0])) > 0.01 or abs(float(self.entities.vel[idx, 2])) > 0.01:
+						self.physics.apply_actor_input(idx, 0.0, 0.0, float(self.entities.yaw_pitch[idx, 0]), 0.0, CFG.BTN_NONE, 0)
+				else:
+					ang = ((phase * 1.6180339) % 1.0) * math.tau
+					dist_r = 6.0 + ((idx * 13 + phase) % 14)
+					goal_x = float(self.ai_home_pos[idx, 0]) + math.cos(ang) * dist_r
+					goal_z = float(self.ai_home_pos[idx, 2]) + math.sin(ang) * dist_r
+					dx = goal_x - ax
+					dz = goal_z - az
+					if math.hypot(dx, dz) > 1.4:
+						yaw = math.atan2(-dx, -dz)
+						self.physics.apply_actor_input(idx, 0.0, 0.42, yaw, 0.0, CFG.BTN_NONE, 0)
+					elif abs(float(self.entities.vel[idx, 0])) > 0.01 or abs(float(self.entities.vel[idx, 2])) > 0.01:
+						self.physics.apply_actor_input(idx, 0.0, 0.0, float(self.entities.yaw_pitch[idx, 0]), 0.0, CFG.BTN_NONE, 0)
 			else:
-				self.entities.vel[idx, 0] = 0.0
-				self.entities.vel[idx, 2] = 0.0
+				angle = (self.day_fraction * math.tau * 4.0) + float(idx)
+				goal_x = float(self.ai_home_pos[idx, 0]) + math.cos(angle) * 8.0
+				goal_z = float(self.ai_home_pos[idx, 2]) + math.sin(angle) * 8.0
+				dx = goal_x - ax
+				dz = goal_z - az
+				if math.hypot(dx, dz) > 1.5:
+					yaw = math.atan2(-dx, -dz)
+					self.physics.apply_actor_input(idx, 0.0, 0.45, yaw, 0.0, CFG.BTN_NONE, 0)
+				elif abs(float(self.entities.vel[idx, 0])) > 0.01 or abs(float(self.entities.vel[idx, 2])) > 0.01:
+					self.physics.apply_actor_input(idx, 0.0, 0.0, float(self.entities.yaw_pitch[idx, 0]), 0.0, CFG.BTN_NONE, 0)

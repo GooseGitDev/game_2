@@ -88,10 +88,11 @@ export class InputClient {
 		});
 
 		window.addEventListener('mousedown', (e) => {
-			if (document.pointerLockElement !== this.canvas) return;
+			if (e.target !== this.canvas && document.pointerLockElement !== this.canvas) return;
 			if (e.button === 0) this._mouseButtons |= CONFIG.BTN_PRIMARY;
 			if (e.button === 2) this._mouseButtons |= CONFIG.BTN_BLOCK;
 		});
+
 
 		window.addEventListener('mouseup', (e) => {
 			if (e.button === 0) this._mouseButtons &= ~CONFIG.BTN_PRIMARY;

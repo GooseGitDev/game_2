@@ -126,85 +126,138 @@ class PhysicsServer:
 			return lx, min_z - r
 		return lx, max_z + r
 
-	def _resolve_settlement_collisions(self, x: float, z: float, r: float) -> Tuple[float, float]:
+	def _resolve_settlement_collisions(self, x: float, y: float, z: float, r: float) -> Tuple[float, float, float]:
+		"""Resolves 3D horizontal wall push AND walkable top surfaces (piers, crates, fences, roofs)."""
 		from services.app.world_server import REGION_SIZE
 		rx = math.floor(x / REGION_SIZE)
 		rz = math.floor(z / REGION_SIZE)
+		floor_y = -9999.0
 
 		for drx in (-1, 0, 1):
 			for drz in (-1, 0, 1):
 				s = self.world.get_settlement_at_region(rx + drx, rz + drz)
 				if s is None:
 					continue
-				scx, scz, rad = s["cx"], s["cz"], s["radius"]
-				if math.hypot(x - scx, z - scz) > rad + 8.0:
+				if math.hypot(x - s["cx"], z - s["cz"]) > s["radius"] * 1.6 + 24.0:
 					continue
 
-				# 1. Central Village Well
-				dx_w = x - scx
-				dz_w = z - scz
-				d_w = math.hypot(dx_w, dz_w)
-				min_w = r + 1.22
-				if 0.0001 < d_w < min_w:
-					x = scx + (dx_w / d_w) * min_w
-					z = scz + (dz_w / d_w) * min_w
+				layout = self.world.get_settlement_layout(s)
 
-				# 2. Walk-in Cottages (6.0m x 5.0m with 1.04m open front doorway at -Z)
-				house_count = 6 if s["is_town"] else 4
-				for i in range(house_count):
-					ang = (i / house_count) * math.pi * 2.0 + 0.35
-					hx = scx + math.cos(ang) * 16.5
-					hz = scz + math.sin(ang) * 16.5
-					if math.hypot(x - hx, z - hz) > 5.0:
+				# 1. Props & Watchtowers
+				for p in layout["props"]:
+					pr = p.get("radius", 0.0)
+					if 0.0 >= pr:
 						continue
-					hyaw = math.atan2(-(scx - hx), -(scz - hz))
-					cos_y = math.cos(hyaw)
-					sin_y = math.sin(hyaw)
-					rel_x = x - hx
-					rel_z = z - hz
-					# World -> Cottage local frame (inverse Y rotation)
+					py_base = float(p.get("y", s["base_y"]))
+					top_y = py_base + float(p.get("height", 2.8))
+					dx = x - p["x"]
+					dz = z - p["z"]
+					min_d = r + pr
+					if abs(dx) >= min_d or abs(dz) >= min_d:
+						continue
+					d = math.hypot(dx, dz)
+					if min_d > d:
+						if y >= top_y - 0.38:
+							if top_y > floor_y:
+								floor_y = top_y
+						elif d > 0.0001:
+							x = p["x"] + (dx / d) * min_d
+							z = p["z"] + (dz / d) * min_d
+
+				# 2. Buildings, Stilt Warehouses & Walkable Timber Piers
+				for b in layout["buildings"]:
+					hw = b["half_w"]
+					hd = b["half_d"]
+					if abs(x - b["x"]) > hw + 2.5 or abs(z - b["z"]) > hd + 2.5:
+						continue
+					byaw = b["yaw"]
+					cos_y = math.cos(byaw)
+					sin_y = math.sin(byaw)
+					rel_x = x - b["x"]
+					rel_z = z - b["z"]
 					lx = rel_x * cos_y - rel_z * sin_y
 					lz = rel_x * sin_y + rel_z * cos_y
 
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.0, 3.0, 2.24, 2.52)    # Back wall
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.02, -2.74, -2.5, 2.5)  # Left wall
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, 2.74, 3.02, -2.5, 2.5)    # Right wall
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, -3.0, -0.52, -2.52, -2.24)# Front-left
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, 0.52, 3.0, -2.52, -2.24)  # Front-right
+					by_base = float(b.get("y", s["base_y"]))
+					bot_y, top_y = self._eval_building_roof_y(b["archetype_key"], by_base, lx, lz, hw, hd)
 
-					# Cottage local -> World frame
-					x = hx + (lx * cos_y + lz * sin_y)
-					z = hz + (-lx * sin_y + lz * cos_y)
+					if bot_y > y + 1.45:
+						continue
 
-				# 3. Perimeter Walls / Fences
-				seg_count = 28 if s["is_town"] else 24
-				perim_r = rad - 2.0
-				half_len = 2.2 if s["is_town"] else 1.55
-				half_thick = 0.32 if s["is_town"] else 0.16
-				for p_idx in range(seg_count):
-					pang = (p_idx / seg_count) * math.pi * 2.0
-					wx = scx + math.cos(pang) * perim_r
-					wz = scz + math.sin(pang) * perim_r
-					if self.world.sample_road_factor(wx, wz) > 0.25:
+					if y >= top_y - 0.55:
+						if hw + r * 0.65 >= abs(lx) and hd + r * 0.65 >= abs(lz) and top_y > floor_y:
+							floor_y = top_y
+					else:
+						lx, lz = self._push_circle_from_aabb(lx, lz, r, -hw, hw, -hd, hd)
+						x = b["x"] + (lx * cos_y + lz * sin_y)
+						z = b["z"] + (-lx * sin_y + lz * cos_y)
+
+				# 3. Perimeter Stone Walls & Jumpable Wood Fences
+
+				for w in layout["walls"]:
+					hw = w["half_w"]
+					hd = w["half_d"]
+					if abs(x - w["x"]) > hw + 2.0 or abs(z - w["z"]) > hd + 2.0:
 						continue
-					if math.hypot(x - wx, z - wz) > half_len + 1.5:
-						continue
-					wyaw = math.atan2(-(scx - wx), -(scz - wz))
+					wyaw = w["yaw"]
 					cos_y = math.cos(wyaw)
 					sin_y = math.sin(wyaw)
-					rel_x = x - wx
-					rel_z = z - wz
+					rel_x = x - w["x"]
+					rel_z = z - w["z"]
 					lx = rel_x * cos_y - rel_z * sin_y
 					lz = rel_x * sin_y + rel_z * cos_y
-					lx, lz = self._push_circle_from_aabb(lx, lz, r, -half_len, half_len, -half_thick, half_thick)
-					x = wx + (lx * cos_y + lz * sin_y)
-					z = wz + (-lx * sin_y + lz * cos_y)
 
-		return x, z
+					wy_base = float(w.get("y", s["base_y"]))
+					top_y = wy_base + (2.95 if w["archetype_key"] == "struct_stone_wall" else 1.05)
+
+					if y >= top_y - 0.32:
+						if hw + r * 0.5 >= abs(lx) and hd + r * 0.5 >= abs(lz) and top_y > floor_y:
+							floor_y = top_y
+					else:
+						lx, lz = self._push_circle_from_aabb(lx, lz, r, -hw, hw, -hd, hd)
+						x = w["x"] + (lx * cos_y + lz * sin_y)
+						z = w["z"] + (-lx * sin_y + lz * cos_y)
+
+		return x, z, floor_y
+
+	@staticmethod
+	def _eval_building_roof_y(akey: str, by_base: float, lx: float, lz: float, hw: float, hd: float) -> Tuple[float, float]:
+		"""Returns (bottom_clearance_y, top_surface_y) at local (lx, lz) including pitched roof slopes."""
+		if akey == "struct_wooden_pier":
+			return 0.68, 0.96
+		if akey == "struct_harbor_warehouse":
+			# Stilt platform underside at 0.62m; ridge runs along Z (gable spans X)
+			t = max(0.0, 1.0 - abs(lx) / max(0.1, hw))
+			return 0.62, 4.07 + 2.05 * t
+		if akey == "struct_cottage":
+			# Ridge runs along Z (gable spans X)
+			t = max(0.0, 1.0 - abs(lx) / max(0.1, hw))
+			return by_base - 2.4, by_base + 2.82 + 1.65 * t
+		if akey == "struct_longhouse":
+			# Ridge runs along X (gable spans Z)
+			t = max(0.0, 1.0 - abs(lz) / max(0.1, hd))
+			return by_base - 2.4, by_base + 3.14 + 1.95 * t
+		if akey == "struct_manor":
+			# Ridge runs along X (gable spans Z)
+			t = max(0.0, 1.0 - abs(lz) / max(0.1, hd))
+			return by_base - 2.4, by_base + 5.52 + 2.50 * t
+		if akey == "struct_smithy":
+			# Ridge runs along X over left hall; forge stack on right (+X)
+			if lx > 1.9:
+				return by_base - 2.4, by_base + 4.90
+			t = max(0.0, 1.0 - abs(lz) / max(0.1, hd))
+			return by_base - 2.4, by_base + 3.02 + 1.75 * t
+		if akey == "struct_chapel":
+			# Steeple at front (-Z), nave ridge along Z (gable spans X)
+			if -3.4 >= lz and 1.8 >= abs(lx):
+				return by_base - 2.4, by_base + 7.80
+			t = max(0.0, 1.0 - abs(lx) / max(0.1, hw))
+			return by_base - 2.4, by_base + 4.80 + 2.85 * t
+		return by_base - 2.4, by_base + 3.2
 
 
 	def step(self, dt: float) -> None:
-		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, building collisions, and entity separation."""
+		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, 3D building collisions, and entity separation."""
 		hwm = self.entities.high_water_mark
 		flags_arr = self.entities.flags
 		pos_arr = self.entities.pos
@@ -315,11 +368,25 @@ class PhysicsServer:
 				self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=False)
 				continue
 
+			# surf_y = -9999.0
+			# if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
+			# 	next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
+
+			# surf_y = -9999.0
+			# if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
+			# 	if (f & CFG.FLAG_PLAYER_OWNED) != 0 or (f & CFG.FLAG_GROUNDED) == 0:
+			# 		next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
+
+			surf_y = -9999.0
 			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
-				next_x, next_z = self._resolve_settlement_collisions(next_x, next_z, float(bounds_arr[idx, 0]))
+				is_moving = abs(vx) > 0.01 or abs(vz) > 0.01
+				if (f & CFG.FLAG_PLAYER_OWNED) != 0 or (f & CFG.FLAG_GROUNDED) == 0 or is_moving:
+					next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
+
+
 
 			was_grounded = (f & CFG.FLAG_GROUNDED) != 0
-			ground_y = self.world.sample_height_exact(next_x, next_z)
+			ground_y = max(self.world.sample_height_exact(next_x, next_z), surf_y)
 			if ground_y >= next_y:
 				next_y = ground_y
 				vy = 0.0
@@ -347,25 +414,35 @@ class PhysicsServer:
 				dirty_bits |= CFG.DELTA_FLAGS
 			self.entities.mark_dirty(idx, dirty_bits, persist=False)
 
-		# Soft horizontal capsule-vs-capsule separation for active actors
+		# Soft horizontal capsule-vs-capsule separation for active moving actors
 		for i in range(1, hwm):
 			fi = int(flags_arr[i])
 			if (fi & CFG.FLAG_ACTIVE) == 0 or (fi & CFG.FLAG_PHYSICS) == 0 or (fi & CFG.FLAG_DEAD) != 0 or (fi & CFG.FLAG_ITEM) != 0:
 				continue
 			if int(parent_arr[i]) != CFG.NULL_ENTITY:
 				continue
+			if (fi & CFG.FLAG_PLAYER_OWNED) == 0 and 0.01 > abs(float(vel_arr[i, 0])) and 0.01 > abs(float(vel_arr[i, 2])):
+				continue
+			xi = float(pos_arr[i, 0])
+			zi = float(pos_arr[i, 2])
 			ri = float(bounds_arr[i, 0])
 
-			for j in range(i + 1, hwm):
+			for j in range(1, hwm):
+				if i == j:
+					continue
 				fj = int(flags_arr[j])
 				if (fj & CFG.FLAG_ACTIVE) == 0 or (fj & CFG.FLAG_PHYSICS) == 0 or (fj & CFG.FLAG_DEAD) != 0 or (fj & CFG.FLAG_ITEM) != 0:
 					continue
 				if int(parent_arr[j]) != CFG.NULL_ENTITY:
 					continue
+				dx = float(pos_arr[j, 0]) - xi
+				if abs(dx) >= 1.5:
+					continue
+				dz = float(pos_arr[j, 2]) - zi
+				if abs(dz) >= 1.5:
+					continue
 				rj = float(bounds_arr[j, 0])
 
-				dx = float(pos_arr[j, 0]) - float(pos_arr[i, 0])
-				dz = float(pos_arr[j, 2]) - float(pos_arr[i, 2])
 				min_dist = ri + rj
 				dist_sq = dx * dx + dz * dz
 				if dist_sq >= min_dist * min_dist or 0.000001 >= dist_sq:

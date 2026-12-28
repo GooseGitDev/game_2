@@ -13,18 +13,30 @@ from services.app.entity_server import EntityStore
 from services.app.math_server import sample_terrain_height
 
 
-REGION_SIZE: float = 256.0  # 8x8 chunks per macro settlement region
+# REGION_SIZE: float = 256.0  # 8x8 chunks per macro settlement region
+REGION_SIZE: float = 1536.0  
 
-CITIZEN_FIRST_NAMES = (
-	"Alaric", "Brenna", "Cedric", "Daria", "Edric", "Fiora", "Garrick", "Helena",
-	"Ivar", "Jorunn", "Kaelen", "Lyra", "Marek", "Nadia", "Orin", "Petra",
-	"Rowan", "Sera", "Torin", "Valen", "Wren", "Ysolda"
-)
-CITIZEN_SURNAMES = (
-	"Ashford", "Briarwood", "Copperfield", "Dunmore", "Emberfall", "Frostholm",
-	"Greystone", "Hearthwood", "Ironvale", "Mossbank", "Oakhaven", "Redwater",
-	"Stonebridge", "Thornbury", "Westfall"
-)
+
+_NAME_ONSETS = ("Al", "Ar", "Br", "Cal", "Cor", "Dar", "Ed", "El", "Fen", "Gar", "Hal", "Hel", "Is", "Jor", "Kael", "Lor", "Mar", "Nor", "Os", "Per", "Quin", "Ror", "Sel", "Tor", "Val", "Wil")
+_NAME_MIDS = ("a", "e", "i", "o", "an", "ar", "el", "en", "er", "in", "or", "ul", "yn")
+_MALE_ENDINGS = ("ic", "en", "an", "or", "us", "rik", "wyn", "ard", "mund", "ton", "drin", "mar")
+_FEMALE_ENDINGS = ("a", "ia", "ina", "elle", "wen", "ra", "lyn", "ora", "isa", "eth", "yla", "ara")
+_SURNAME_PREFIX = ("Ash", "Briar", "Brook", "Copper", "Dun", "Ember", "Fair", "Frost", "Grey", "Hearth", "High", "Iron", "Moss", "Oak", "Red", "River", "Silver", "Stone", "Thorn", "West", "White", "Wood")
+_SURNAME_SUFFIX = ("bank", "bridge", "brook", "cliff", "croft", "dale", "fell", "field", "ford", "gate", "glen", "haven", "hill", "holm", "mead", "ridge", "stead", "vale", "ward", "water", "wick", "wood")
+
+def generate_family_surname(seed: int) -> str:
+	p = _SURNAME_PREFIX[seed % len(_SURNAME_PREFIX)]
+	s = _SURNAME_SUFFIX[(seed >> 7) % len(_SURNAME_SUFFIX)]
+	return f"{p}{s}"
+
+def generate_given_name(seed: int, is_female: bool) -> str:
+	onset = _NAME_ONSETS[seed % len(_NAME_ONSETS)]
+	use_mid = ((seed >> 5) & 1) == 1
+	mid = _NAME_MIDS[(seed >> 6) % len(_NAME_MIDS)] if use_mid else ""
+	endings = _FEMALE_ENDINGS if is_female else _MALE_ENDINGS
+	end = endings[(seed >> 11) % len(endings)]
+	raw = f"{onset}{mid}{end}"
+	return raw[0].upper() + raw[1:].lower()
 
 
 def _hash2d(seed: int, ix: int, iz: int) -> int:
@@ -44,143 +56,27 @@ class WorldManager:
 
 		self.chunk_seed_cache: Dict[Tuple[int, int], List[dict]] = {}
 		self.chunks = self.chunk_seed_cache
+		self._settlement_cache: Dict[Tuple[int, int], Optional[dict]] = {}
+		self._spawned_settlements: set = set()
+		self.active_citizen_handles: Dict[Tuple[int, int, int], int] = {}
+		self._height_cache: Dict[Tuple[int, int], float] = {}
+
+
+		self.citizen_names: Dict[int, str] = {}
+		self.citizen_homes: Dict[int, Tuple[float, float]] = {}
 
 		self.flora_aid: int = self.schema.key_to_id.get("flora_ash_pine", 4)
 		self.mineral_aid: int = self.schema.key_to_id.get("mineral_iron_vein", 5)
 		self.chunk_deltas: Dict[Tuple[int, int], Dict[int, int]] = {}
-
-		self.chunk_seed_cache: Dict[Tuple[int, int], List[dict]] = {}
-		self._settlement_cache: Dict[Tuple[int, int], Optional[dict]] = {}
 
 
 	def _raw_terrain_height(self, wx: float, wz: float) -> float:
 		return sample_terrain_height(wx, wz, self.world_seed)
 
 
-	def get_settlement_at_region(self, rx: int, rz: int) -> Optional[dict]:
-		key = (rx, rz)
-		if key in self._settlement_cache:
-			return self._settlement_cache[key]
 
-		if rx == 0 and rz == 0:
-			# Guaranteed starter hamlet just northeast of world origin
-			scx, scz = 24.0, -28.0
-			base_y = max(3.2, self._raw_terrain_height(scx, scz))
-			info = {
-				"rx": 0, "rz": 0,
-				"cx": scx, "cz": scz,
-				"base_y": base_y,
-				"radius": 34.0,
-				"is_town": False,
-				"seed": _hash2d(self.world_seed, 0, 0)
-			}
-			self._settlement_cache[key] = info
-			return info
 
-		h = _hash2d(self.world_seed, rx, rz)
-		# ~75% of 256m regions contain a settlement if dry land
-		if (h % 100) >= 75:
-			self._settlement_cache[key] = None
-			return None
 
-		off_x = 56.0 + ((h >> 8) & 0xFF) / 255.0 * (REGION_SIZE - 112.0)
-		off_z = 56.0 + ((h >> 16) & 0xFF) / 255.0 * (REGION_SIZE - 112.0)
-		scx = rx * REGION_SIZE + off_x
-		scz = rz * REGION_SIZE + off_z
-		raw_y = self._raw_terrain_height(scx, scz)
-		if 2.2 > raw_y:
-			self._settlement_cache[key] = None
-			return None
-
-		is_town = ((h >> 4) & 3) == 0
-		info = {
-			"rx": rx, "rz": rz,
-			"cx": scx, "cz": scz,
-			"base_y": raw_y,
-			"radius": 44.0 if is_town else 32.0,
-			"is_town": is_town,
-			"seed": h
-		}
-		self._settlement_cache[key] = info
-		return info
-
-	def _segment_road_factor(self, wx: float, wz: float, s1: dict, s2: dict) -> float:
-		ax, az = s1["cx"], s1["cz"]
-		bx, bz = s2["cx"], s2["cz"]
-		abx = bx - ax
-		abz = bz - az
-		ab_len_sq = abx * abx + abz * abz
-		if 1.0 > ab_len_sq:
-			return 0.0
-
-		t = max(0.0, min(1.0, ((wx - ax) * abx + (wz - az) * abz) / ab_len_sq))
-		ab_len = math.sqrt(ab_len_sq)
-		perp_x = -abz / ab_len
-		perp_z = abx / ab_len
-
-		# Natural meandering curve between settlements
-		curve_hash = (s1["seed"] ^ s2["seed"]) & 0xFFFF
-		amp1 = (((curve_hash & 0xFF) / 127.5) - 1.0) * 26.0
-		amp2 = ((((curve_hash >> 8) & 0xFF) / 127.5) - 1.0) * 11.0
-		lateral = math.sin(t * math.pi) * amp1 + math.sin(t * math.pi * 2.0) * amp2
-
-		px = ax + abx * t + perp_x * lateral
-		pz = az + abz * t + perp_z * lateral
-		dist = math.hypot(wx - px, wz - pz)
-
-		half_w = 3.4
-		if dist >= half_w + 1.8:
-			return 0.0
-		if half_w >= dist:
-			return 1.0
-		u = 1.0 - (dist - half_w) / 1.8
-		return u * u * (3.0 - 2.0 * u)
-
-	def sample_road_factor(self, wx: float, wz: float) -> float:
-		rx = math.floor(wx / REGION_SIZE)
-		rz = math.floor(wz / REGION_SIZE)
-		best = 0.0
-
-		for drx in (-1, 0, 1):
-			for drz in (-1, 0, 1):
-				s1 = self.get_settlement_at_region(rx + drx, rz + drz)
-				if s1 is None:
-					continue
-				# Plaza clearing around village well
-				d_plaza = math.hypot(wx - s1["cx"], wz - s1["cz"])
-				if 9.5 > d_plaza:
-					f = 1.0 if 6.5 >= d_plaza else (1.0 - (d_plaza - 6.5) / 3.0)
-					if f > best:
-						best = f
-
-				for n_rx, n_rz in ((rx + drx + 1, rz + drz), (rx + drx, rz + drz + 1)):
-					s2 = self.get_settlement_at_region(n_rx, n_rz)
-					if s2 is not None:
-						rf = self._segment_road_factor(wx, wz, s1, s2)
-						if rf > best:
-							best = rf
-		return best
-
-	def sample_height_exact(self, wx: float, wz: float) -> float:
-		raw_y = self._raw_terrain_height(wx, wz)
-		rx = math.floor(wx / REGION_SIZE)
-		rz = math.floor(wz / REGION_SIZE)
-
-		for drx in (-1, 0, 1):
-			for drz in (-1, 0, 1):
-				s = self.get_settlement_at_region(rx + drx, rz + drz)
-				if s is None:
-					continue
-				dist = math.hypot(wx - s["cx"], wz - s["cz"])
-				flat_r = s["radius"]
-				blend_r = flat_r + 16.0
-				if blend_r > dist:
-					if flat_r >= dist:
-						return s["base_y"]
-					u = (dist - flat_r) / 16.0
-					smooth = u * u * (3.0 - 2.0 * u)
-					raw_y = s["base_y"] * (1.0 - smooth) + raw_y * smooth
-		return raw_y
 
 	def find_safe_spawn_point(self, near_x: float = 0.0, near_z: float = 0.0) -> Tuple[float, float, float]:
 		for r in range(0, 64, 2):
@@ -205,6 +101,570 @@ class WorldManager:
 	def world_to_chunk(self, wx: float, wz: float) -> Tuple[int, int]:
 		return math.floor(wx / CFG.CHUNK_SIZE), math.floor(wz / CFG.CHUNK_SIZE)
 
+	def get_settlement_at_region(self, rx: int, rz: int) -> Optional[dict]:
+		key = (rx, rz)
+		if key in self._settlement_cache:
+			return self._settlement_cache[key]
+
+		if rx == 0 and rz == 0:
+			scx, scz = 140.0, 140.0
+			best_ry = self._raw_terrain_height(scx, scz)
+			if 2.8 > best_ry or best_ry > 24.0:
+				for gx in range(128, 1281, 64):
+					for gz in range(128, 1281, 64):
+						ry = self._raw_terrain_height(float(gx), float(gz))
+						if 2.8 <= ry <= 24.0:
+							scx, scz, best_ry = float(gx), float(gz), ry
+							break
+					if 2.8 <= best_ry <= 24.0:
+						break
+
+			base_y = max(3.2, best_ry)
+			info = {
+				"rx": 0, "rz": 0,
+				"cx": scx, "cz": scz,
+				"base_y": base_y,
+				"radius": 86.0,
+				"tier": 1,
+				"is_town": True,
+				"seed": _hash2d(self.world_seed, 0, 0)
+			}
+			self._settlement_cache[key] = info
+			return info
+
+		h = _hash2d(self.world_seed, rx, rz)
+		if (h % 100) >= 72:
+			self._settlement_cache[key] = None
+			return None
+
+		# Sample 12 candidate sites in region and strongly incentivize coastal harbor sites!
+		best_candidate = None
+		best_score = -9999.0
+		for c_idx in range(12):
+			ch = _hash2d(h, c_idx + 17, c_idx * 31 + 7)
+			cx_cand = rx * REGION_SIZE + 240.0 + ((ch & 0xFF) / 255.0) * (REGION_SIZE - 480.0)
+			cz_cand = rz * REGION_SIZE + 240.0 + (((ch >> 8) & 0xFF) / 255.0) * (REGION_SIZE - 480.0)
+			ry = self._raw_terrain_height(cx_cand, cz_cand)
+			if 1.8 > ry or ry > 38.0:
+				continue
+
+			# Check nearby water at 36m and 64m rings to reward natural harbors
+			water_hits = 0
+			for a_i in range(8):
+				ang = (a_i / 8.0) * math.pi * 2.0
+				if -0.3 > self._raw_terrain_height(cx_cand + math.cos(ang) * 42.0, cz_cand + math.sin(ang) * 42.0):
+					water_hits += 2
+				if -0.5 > self._raw_terrain_height(cx_cand + math.cos(ang) * 72.0, cz_cand + math.sin(ang) * 72.0):
+					water_hits += 1
+
+			# Sweet spot: 2..8 water hits means shoreline harbor without being submerged
+			port_bonus = 140.0 if (2 <= water_hits <= 9) else (40.0 if water_hits > 0 else 0.0)
+			score = port_bonus - abs(ry - 5.5) * 1.5 + ((ch >> 16) & 0x3F)
+			if score > best_score:
+				best_score = score
+				best_candidate = (cx_cand, cz_cand, ry)
+
+		if best_candidate is None:
+			self._settlement_cache[key] = None
+			return None
+
+		scx, scz, raw_y = best_candidate
+		tier_roll = (h >> 4) % 10
+		tier = 2 if tier_roll <= 1 else (1 if 5 >= tier_roll else 0)
+		radii = (78.0, 134.0, 210.0)
+		info = {
+			"rx": rx, "rz": rz,
+			"cx": scx, "cz": scz,
+			"base_y": raw_y,
+			"radius": radii[tier],
+			"tier": tier,
+			"is_town": tier >= 1,
+			"seed": h
+		}
+		self._settlement_cache[key] = info
+		return info
+
+
+	def _get_road_polyline(self, s1: dict, s2: dict) -> List[Tuple[float, float]]:
+		cache_key = (s1["rx"], s1["rz"], s2["rx"], s2["rz"])
+		if not hasattr(self, "_road_cache"):
+			self._road_cache = {}
+		if cache_key in self._road_cache:
+			return self._road_cache[cache_key]
+
+		ax, az = s1["cx"], s1["cz"]
+		bx, bz = s2["cx"], s2["cz"]
+		abx, abz = bx - ax, bz - az
+		ab_len = max(1.0, math.hypot(abx, abz))
+		perp_x, perp_z = -abz / ab_len, abx / ab_len
+
+		ch = (s1["seed"] ^ s2["seed"]) & 0xFFFFFFFF
+		amp1 = (((ch & 0xFF) / 127.5) - 1.0) * 185.0
+		amp2 = ((((ch >> 8) & 0xFF) / 127.5) - 1.0) * 85.0
+		amp3 = ((((ch >> 16) & 0xFF) / 127.5) - 1.0) * 38.0
+		phase2 = (((ch >> 24) & 0xFF) / 255.0) * math.pi * 2.0
+
+		steps = 28
+		pts: List[Tuple[float, float]] = []
+		for i in range(steps + 1):
+			t = i / steps
+			env = math.sin(t * math.pi)
+			lateral = env * (
+				amp1 * math.sin(t * math.pi)
+				+ amp2 * math.sin(t * math.pi * 2.3 + phase2)
+				+ amp3 * math.cos(t * math.pi * 4.7)
+			)
+			px = ax + abx * t + perp_x * lateral
+			pz = az + abz * t + perp_z * lateral
+
+			# Steer intermediate road points away from shallow shoreline / ocean water
+			if 0 < i < steps:
+				for _ in range(5):
+					hy = self._raw_terrain_height(px, pz)
+					if hy >= 1.45:
+						break
+					# Sample 4 cardinal offsets and step toward highest dry ground
+					best_nx, best_nz, best_hy = px, pz, hy
+					for dx_s, dz_s in ((14.0, 0.0), (-14.0, 0.0), (0.0, 14.0), (0.0, -14.0)):
+						ny = self._raw_terrain_height(px + dx_s, pz + dz_s)
+						if ny > best_hy:
+							best_hy = ny
+							best_nx, best_nz = px + dx_s, pz + dz_s
+					if best_nx == px and best_nz == pz:
+						break
+					px, pz = best_nx, best_nz
+
+			pts.append((px, pz))
+
+		self._road_cache[cache_key] = pts
+		return pts
+
+	def _segment_road_factor(self, wx: float, wz: float, s1: dict, s2: dict) -> float:
+		pts = self._get_road_polyline(s1, s2)
+		best = 0.0
+		half_w = 3.6
+		max_r = half_w + 1.8
+
+		for i in range(len(pts) - 1):
+			ax, az = pts[i]
+			bx, bz = pts[i + 1]
+			abx, abz = bx - ax, bz - az
+			lsq = abx * abx + abz * abz
+			if 0.1 >= lsq:
+				continue
+			t = max(0.0, min(1.0, ((wx - ax) * abx + (wz - az) * abz) / lsq))
+			dist = math.hypot(wx - (ax + abx * t), wz - (az + abz * t))
+			if dist >= max_r:
+				continue
+			if half_w >= dist:
+				return 1.0
+			u = 1.0 - (dist - half_w) / 1.8
+			f = u * u * (3.0 - 2.0 * u)
+			if f > best:
+				best = f
+		return best
+
+	def _get_settlement_stamps(self, s: dict) -> List[dict]:
+		if "stamps" in s:
+			return s["stamps"]
+
+		scx, scz, rad, seed = s["cx"], s["cz"], s["radius"], s["seed"]
+		combo = (seed >> 6) % 5
+		stamps: List[dict] = []
+
+		if combo == 0:
+			# L-Shaped / Winged Rectangular Town
+			stamps.append({"cx": scx, "cz": scz, "hx": rad * 1.05, "hz": rad * 0.72, "is_circle": False})
+			stamps.append({"cx": scx + rad * 0.48, "cz": scz + rad * 0.55, "hx": rad * 0.58, "hz": rad * 0.68, "is_circle": False})
+		elif combo == 1:
+			# Twin-District Dumbbell City (Square Plaza + Circular Citadel Keep)
+			stamps.append({"cx": scx - rad * 0.35, "cz": scz, "hx": rad * 0.78, "hz": rad * 0.78, "is_circle": False})
+			stamps.append({"cx": scx + rad * 0.45, "cz": scz + rad * 0.15, "hx": rad * 0.72, "hz": rad * 0.72, "is_circle": True})
+		elif combo == 2:
+			# Classic Circular Walled Ring City
+			stamps.append({"cx": scx, "cz": scz, "hx": rad, "hz": rad, "is_circle": True})
+		elif combo == 3:
+			# Cross-Shaped Bastion Fortress (Overlapping N-S and E-W Halls)
+			stamps.append({"cx": scx, "cz": scz, "hx": rad * 1.25, "hz": rad * 0.58, "is_circle": False})
+			stamps.append({"cx": scx, "cz": scz, "hx": rad * 0.58, "hz": rad * 1.25, "is_circle": False})
+		else:
+			# Tri-Lobe Organic Cluster (3 Overlapping Circular & Square Wards)
+			stamps.append({"cx": scx, "cz": scz, "hx": rad * 0.85, "hz": rad * 0.85, "is_circle": True})
+			stamps.append({"cx": scx - rad * 0.55, "cz": scz - rad * 0.35, "hx": rad * 0.62, "hz": rad * 0.55, "is_circle": False})
+			stamps.append({"cx": scx + rad * 0.52, "cz": scz + rad * 0.42, "hx": rad * 0.60, "hz": rad * 0.60, "is_circle": True})
+
+		s["stamps"] = stamps
+		return stamps
+
+	def _point_norm_in_stamp(self, wx: float, wz: float, st: dict, pad: float = 0.0) -> float:
+		if st["is_circle"]:
+			return math.hypot(wx - st["cx"], wz - st["cz"]) / (st["hx"] + pad)
+		return max(abs(wx - st["cx"]) / (st["hx"] + pad), abs(wz - st["cz"]) / (st["hz"] + pad))
+
+	def _settlement_norm_dist(self, wx: float, wz: float, s: dict) -> float:
+		best = 999.0
+		for st in self._get_settlement_stamps(s):
+			d = self._point_norm_in_stamp(wx, wz, st, pad=6.0)
+			if best > d:
+				best = d
+		return best
+
+
+
+	def _build_perimeter_polygon(self, s: dict) -> List[Tuple[float, float]]:
+		scx, scz, rad, seed = s["cx"], s["cz"], s["radius"], s["seed"]
+		shape_type = (seed >> 6) % 4  # 0: Rectangle Grid, 1: Ribbon Valley, 2: Circular Ring, 3: 5/6/8-gon Bastion
+		if shape_type == 0:
+			hx = rad * 1.12
+			hz = rad * 0.88
+			return [(scx - hx, scz - hz), (scx + hx, scz - hz), (scx + hx, scz + hz), (scx - hx, scz + hz)]
+		if shape_type == 1:
+			hx = rad * 1.38
+			hz = rad * 0.64
+			return [(scx - hx, scz - hz), (scx + hx, scz - hz), (scx + hx, scz + hz), (scx - hx, scz + hz)]
+		if shape_type == 2:
+			sides = 24
+			return [(scx + math.cos((i / sides) * math.pi * 2.0) * rad, scz + math.sin((i / sides) * math.pi * 2.0) * rad) for i in range(sides)]
+		sides = (5, 6, 8)[(seed >> 10) % 3]
+		rot_off = ((seed >> 12) & 0xFF) / 255.0 * 0.6
+		return [(scx + math.cos((i / sides) * math.pi * 2.0 + rot_off) * rad, scz + math.sin((i / sides) * math.pi * 2.0 + rot_off) * rad) for i in range(sides)]
+
+
+
+	def sample_height_exact(self, wx: float, wz: float) -> float:
+		h_key = (int(math.floor(wx * 2.0)), int(math.floor(wz * 2.0)))
+		cached = self._height_cache.get(h_key)
+		if cached is not None:
+			return cached
+
+		raw_y = self._raw_terrain_height(wx, wz)
+		if 0.35 >= raw_y:
+			if len(self._height_cache) > 65536:
+				self._height_cache.clear()
+			self._height_cache[h_key] = raw_y
+			return raw_y
+
+		rx = math.floor(wx / REGION_SIZE)
+		rz = math.floor(wz / REGION_SIZE)
+		res_y = raw_y
+
+		for drx in (-1, 0, 1):
+			for drz in (-1, 0, 1):
+				s = self.get_settlement_at_region(rx + drx, rz + drz)
+				if s is None:
+					continue
+				nd = self._settlement_norm_dist(wx, wz, s)
+				if 1.32 > nd:
+					shore_fade = min(1.0, max(0.0, (raw_y - 0.35) / 1.15))
+					if 1.0 >= nd:
+						res_y = raw_y * (1.0 - shore_fade) + s["base_y"] * shore_fade
+						break
+					u = (nd - 1.0) / 0.32
+					smooth = u * u * (3.0 - 2.0 * u)
+					blend = (1.0 - smooth) * shore_fade
+					res_y = s["base_y"] * blend + res_y * (1.0 - blend)
+
+		if len(self._height_cache) > 65536:
+			self._height_cache.clear()
+		self._height_cache[h_key] = res_y
+		return res_y
+
+
+	def sample_road_factor(self, wx: float, wz: float) -> float:
+		if 0.25 > self.sample_height_exact(wx, wz):
+			return 0.0
+
+		rx = math.floor(wx / REGION_SIZE)
+		rz = math.floor(wz / REGION_SIZE)
+		best = 0.0
+
+		for drx in (-1, 0, 1):
+			for drz in (-1, 0, 1):
+				s1 = self.get_settlement_at_region(rx + drx, rz + drz)
+				if s1 is None:
+					continue
+				d_plaza = math.hypot(wx - s1["cx"], wz - s1["cz"])
+				if 9.5 > d_plaza:
+					f = 1.0 if 6.5 >= d_plaza else (1.0 - (d_plaza - 6.5) / 3.0)
+					if f > best:
+						best = f
+
+				for n_rx, n_rz in ((rx + drx + 1, rz + drz), (rx + drx, rz + drz + 1)):
+					s2 = self.get_settlement_at_region(n_rx, n_rz)
+					if s2 is not None:
+						rf = self._segment_road_factor(wx, wz, s1, s2)
+						if rf > best:
+							best = rf
+		return best
+
+	def _pick_building_spec(self, bh: int, tier: int, allow_large: bool) -> Tuple[str, float, float, float]:
+		roll = bh % 16
+		if tier >= 2 and allow_large and roll == 0:
+			return "struct_chapel", 4.5, 7.0, 4.85
+		if tier >= 1 and allow_large and roll in (1, 2):
+			return "struct_manor", 6.0, 4.5, 5.55
+		if roll in (3, 4):
+			return "struct_smithy", 4.5, 3.0, 3.05
+		if roll in (5, 6, 7):
+			return "struct_longhouse", 5.0, 3.0, 3.15
+		return "struct_cottage", 3.0, 2.5, 2.85
+
+	def _populate_household(self, citizens: List[dict], seed: int, lot_idx: int, bx: float, by: float, bz: float, byaw: float, hd: float) -> None:
+		hh = _hash2d(seed, lot_idx * 37 + 13, int(bx) ^ int(bz))
+		surname = generate_family_surname(hh)
+		sin_b = math.sin(byaw)
+		cos_b = math.cos(byaw)
+		# Front stoop position just outside doorway (-Z local)
+		front_x = bx - sin_b * (hd + 1.8)
+		front_z = bz - cos_b * (hd + 1.8)
+
+		# 1 or 2 adults sharing the family surname
+		adult_pattern = hh % 4  # 0: Male+Female couple, 1: Male+Female couple, 2: Single Male, 3: Single Female
+		members = []
+		if adult_pattern in (0, 1):
+			members.append(("humanoid_imperial_male", False, -0.75, 0.0))
+			members.append(("humanoid_imperial_female", True, 0.75, 0.2))
+		elif adult_pattern == 2:
+			members.append(("humanoid_imperial_male", False, 0.0, 0.0))
+		else:
+			members.append(("humanoid_imperial_female", True, 0.0, 0.0))
+
+		# 0 to 2 children in larger households
+		child_count = (hh >> 4) % 3
+		for c_i in range(child_count):
+			ch_sub = _hash2d(hh, c_i + 91, lot_idx)
+			is_girl = (ch_sub & 1) == 1
+			members.append(("humanoid_imperial_girl" if is_girl else "humanoid_imperial_boy", is_girl, -1.2 + c_i * 2.4, 1.1))
+
+		for m_i, (akey, is_fem, lat_off, fwd_off) in enumerate(members):
+			mh = _hash2d(hh, m_i + 5, m_i * 19 + 3)
+			given = generate_given_name(mh, is_fem)
+			wx = front_x + cos_b * lat_off - sin_b * fwd_off
+			wz = front_z - sin_b * lat_off - cos_b * fwd_off
+			wy = max(0.25, self.sample_height_exact(wx, wz)) + 0.05
+			citizens.append({
+				"archetype_key": akey,
+				"citizen_name": f"{given} {surname}",
+				"family_surname": surname,
+				"home_x": bx,
+				"home_z": bz,
+				"x": wx,
+				"y": wy,
+				"z": wz,
+				"yaw": byaw + math.pi
+			})
+
+
+	def get_settlement_layout(self, s: dict) -> dict:
+		if "layout" in s:
+			return s["layout"]
+
+		scx, scz, base_y, rad, seed, is_town = s["cx"], s["cz"], s["base_y"], s["radius"], s["seed"], s["is_town"]
+		tier = s.get("tier", 1 if is_town else 0)
+		stamps = self._get_settlement_stamps(s)
+
+		streets: List[Tuple[float, float, float, float, float]] = []
+		buildings: List[dict] = []
+		walls: List[dict] = []
+		props: List[dict] = []
+		citizens: List[dict] = []
+
+		props.append({"archetype_key": "prop_village_well", "x": scx, "y": base_y, "z": scz, "yaw": 0.0, "radius": 1.25, "height": 1.0})
+
+		is_port = False
+		for chk in range(16):
+			ca = (chk / 16.0) * math.pi * 2.0
+			if 0.65 > self._raw_terrain_height(scx + math.cos(ca) * (rad * 1.15), scz + math.sin(ca) * (rad * 1.15)):
+				is_port = True
+				break
+		s["is_port"] = is_port
+
+		min_x = min(st["cx"] - st["hx"] for st in stamps)
+		max_x = max(st["cx"] + st["hx"] for st in stamps)
+		min_z = min(st["cz"] - st["hz"] for st in stamps)
+		max_z = max(st["cz"] + st["hz"] for st in stamps)
+
+		for i in range(len(stamps) - 1):
+			streets.append((stamps[i]["cx"], stamps[i]["cz"], stamps[i + 1]["cx"], stamps[i + 1]["cz"], 2.6))
+
+		z_cursor = scz - math.floor((scz - min_z) / 24.0) * 24.0
+		while max_z - 8.0 >= z_cursor:
+			seg_start = None
+			x_scan = min_x
+			while max_x >= x_scan:
+				inside = 0.94 >= self._settlement_norm_dist(x_scan, z_cursor, s) and self._raw_terrain_height(x_scan, z_cursor) >= 0.45
+				if inside and seg_start is None:
+					seg_start = x_scan
+				elif (not inside or x_scan + 4.0 > max_x) and seg_start is not None:
+					if x_scan - seg_start >= 16.0:
+						streets.append((seg_start, z_cursor, x_scan, z_cursor, 2.2))
+					seg_start = None
+				x_scan += 4.0
+
+			for side in (-1.0, 1.0):
+				row_z = z_cursor + side * 9.5
+				byaw = 0.0 if side > 0.0 else math.pi
+				cursor_x = min_x + 8.0
+				lot_idx = 0
+				while max_x - 8.0 >= cursor_x:
+					if 10.5 > abs(cursor_x - scx) and 10.5 > abs(row_z - scz):
+						cursor_x += 12.0
+						continue
+					bh = _hash2d(seed, int(row_z) + lot_idx * 17, int(cursor_x))
+					bkey, hw, hd, bh_height = self._pick_building_spec(bh, tier, True)
+					if 0.88 >= self._settlement_norm_dist(cursor_x, row_z, s):
+						lot_raw_y = self._raw_terrain_height(cursor_x, row_z)
+						if lot_raw_y >= 0.90 and 0.15 >= self.sample_road_factor(cursor_x, row_z):
+							gy = self.sample_height_exact(cursor_x, row_z)
+							buildings.append({"archetype_key": bkey, "x": cursor_x, "y": gy, "z": row_z, "yaw": byaw, "half_w": hw, "half_d": hd, "height": bh_height})
+							self._populate_household(citizens, seed, lot_idx, cursor_x, gy, row_z, byaw, hd)
+						elif -0.55 <= lot_raw_y < 0.85 and (bh % 4) == 0:
+							buildings.append({"archetype_key": "struct_harbor_warehouse", "x": cursor_x, "y": 0.0, "z": row_z, "yaw": byaw, "half_w": 4.3, "half_d": 5.3, "height": 4.05})
+					cursor_x += hw * 2.0 + 4.5 + (bh & 3) * 1.2
+					lot_idx += 1
+
+
+			z_cursor += 24.0
+
+		streets.append((scx, min_z - 2.0, scx, max_z + 2.0, 2.6))
+
+		for m in range(2):
+			mang = m * math.pi + 0.85
+			mx, mz = scx + math.cos(mang) * 8.5, scz + math.sin(mang) * 8.5
+			if self._raw_terrain_height(mx, mz) >= 0.65:
+				props.append({"archetype_key": "prop_market_stall", "x": mx, "y": self.sample_height_exact(mx, mz), "z": mz, "yaw": math.atan2(-(scx - mx), -(scz - mz)), "radius": 1.4, "height": 2.4})
+
+		for l_idx in range(4):
+			lang = (l_idx / 4.0) * math.pi * 2.0 + 0.2
+			lx, lz = scx + math.cos(lang) * 7.2, scz + math.sin(lang) * 7.2
+			if self._raw_terrain_height(lx, lz) >= 0.65:
+				props.append({"archetype_key": "prop_lantern_post", "x": lx, "y": self.sample_height_exact(lx, lz), "z": lz, "yaw": lang, "radius": 0.35, "height": 3.1})
+
+		# Outer union perimeter walls on dry land ONLY (never extending walls into water)
+		seg_width = 4.3 if is_town else 3.0
+		wall_key = "struct_stone_wall" if is_town else "struct_wood_fence"
+		half_len = 2.2 if is_town else 1.55
+		half_thick = 0.32 if is_town else 0.16
+
+		for s_i, st in enumerate(stamps):
+			if st["is_circle"]:
+				sides = 24
+				poly = [(st["cx"] + math.cos((k / sides) * math.pi * 2.0) * st["hx"], st["cz"] + math.sin((k / sides) * math.pi * 2.0) * st["hz"]) for k in range(sides)]
+			else:
+				poly = [
+					(st["cx"] - st["hx"], st["cz"] - st["hz"]),
+					(st["cx"] + st["hx"], st["cz"] - st["hz"]),
+					(st["cx"] + st["hx"], st["cz"] + st["hz"]),
+					(st["cx"] - st["hx"], st["cz"] + st["hz"]),
+				]
+
+			for e_idx in range(len(poly)):
+				p0x, p0z = poly[e_idx]
+				p1x, p1z = poly[(e_idx + 1) % len(poly)]
+				edx, edz = p1x - p0x, p1z - p0z
+				elen = math.hypot(edx, edz)
+				steps = max(1, int(math.ceil(elen / seg_width)))
+				wyaw = math.atan2(-edz, edx)
+
+				for step_k in range(steps):
+					u = (step_k + 0.5) / steps
+					wx, wz = p0x + edx * u, p0z + edz * u
+
+					inside_other = False
+					for o_i, other_st in enumerate(stamps):
+						if o_i != s_i and 0.96 > self._point_norm_in_stamp(wx, wz, other_st, pad=0.0):
+							inside_other = True
+							break
+					if inside_other:
+						continue
+
+					if 0.85 > self._raw_terrain_height(wx, wz):
+						continue
+					if self.sample_road_factor(wx, wz) > 0.22:
+						continue
+					on_street = False
+					for sx1, sz1, sx2, sz2, sw in streets:
+						abx, abz = sx2 - sx1, sz2 - sz1
+						lsq = abx * abx + abz * abz
+						if lsq > 0.1:
+							t = max(0.0, min(1.0, ((wx - sx1) * abx + (wz - sz1) * abz) / lsq))
+							if math.hypot(wx - (sx1 + abx * t), wz - (sz1 + abz * t)) <= sw + 1.4:
+								on_street = True
+								break
+					if not on_street:
+						walls.append({"archetype_key": wall_key, "x": wx, "y": self.sample_height_exact(wx, wz), "z": wz, "yaw": wyaw, "half_w": half_len, "half_d": half_thick})
+
+				if is_town and (not st["is_circle"] or (e_idx % 4) == 0) and self._raw_terrain_height(p0x, p0z) >= 0.85:
+					inside_other = any(o_i != s_i and 0.96 > self._point_norm_in_stamp(p0x, p0z, other_st) for o_i, other_st in enumerate(stamps))
+
+					if not inside_other:
+						props.append({"archetype_key": "struct_watchtower", "x": p0x, "y": self.sample_height_exact(p0x, p0z), "z": p0z, "yaw": wyaw, "radius": 2.15, "height": 6.4})
+
+		# True Shoreline-Contour Harbor Docks (sporadic piers perpendicular to the actual 0.0m beach contour)
+		if is_port:
+			ray_count = 36
+			placed_piers: List[Tuple[float, float]] = []
+			for r_i in range(ray_count):
+				ph = _hash2d(seed, r_i + 701, r_i * 43)
+				if (ph % 100) >= 42:
+					continue
+				ang = (r_i / ray_count) * math.pi * 2.0 + (((ph >> 8) & 0xFF) / 255.0) * 0.08
+				cos_a, sin_a = math.cos(ang), math.sin(ang)
+				prev_r = 12.0
+				prev_y = self._raw_terrain_height(scx + cos_a * prev_r, scz + sin_a * prev_r)
+				cur_r = 16.0
+				while rad * 1.25 >= cur_r:
+					sx = scx + cos_a * cur_r
+					sz = scz + sin_a * cur_r
+					cur_y = self._raw_terrain_height(sx, sz)
+					if prev_y >= 0.35 and 0.15 >= cur_y:
+						# Found true shoreline crossing! Compute outward water normal from terrain gradient
+						gx = self._raw_terrain_height(sx + 3.0, sz) - self._raw_terrain_height(sx - 3.0, sz)
+						gz = self._raw_terrain_height(sx, sz + 3.0) - self._raw_terrain_height(sx, sz - 3.0)
+						glen = math.hypot(gx, gz)
+						if glen > 0.001:
+							nx, nz = -gx / glen, -gz / glen
+						else:
+							nx, nz = cos_a, sin_a
+
+						# Keep sporadic spacing (>= 14m between piers)
+						if all(math.hypot(sx - px0, sz - pz0) >= 14.0 for px0, pz0 in placed_piers):
+							placed_piers.append((sx, sz))
+							out_yaw = math.atan2(-nx, -nz)
+							sin_o, cos_o = math.sin(out_yaw), math.cos(out_yaw)
+							pier_x = sx - sin_o * 4.2
+							pier_z = sz - cos_o * 4.2
+							buildings.append({"archetype_key": "struct_wooden_pier", "x": pier_x, "y": 0.0, "z": pier_z, "yaw": out_yaw, "half_w": 1.8, "half_d": 6.0, "height": 0.96})
+							if (ph & 1) == 0:
+								cx_bank = sx + sin_o * 2.8 + cos_o * 2.2
+								cz_bank = sz + cos_o * 2.8 - sin_o * 2.2
+								if self._raw_terrain_height(cx_bank, cz_bank) >= 0.15:
+									props.append({"archetype_key": "prop_cargo_stack", "x": cx_bank, "y": max(0.05, self.sample_height_exact(cx_bank, cz_bank)), "z": cz_bank, "yaw": out_yaw, "radius": 1.1, "height": 0.95})
+							if ((ph >> 2) & 1) == 0:
+								bx = pier_x + cos_o * 3.2 - sin_o * 1.5
+								bz = pier_z - sin_o * 3.2 - cos_o * 1.5
+								if -0.2 > self._raw_terrain_height(bx, bz):
+									props.append({"archetype_key": "prop_moored_boat", "x": bx, "y": 0.0, "z": bz, "yaw": out_yaw, "radius": 2.2, "height": 0.65})
+						break
+					prev_r = cur_r
+					prev_y = cur_y
+					cur_r += 4.0
+
+		layout = {"streets": streets, "buildings": buildings, "walls": walls, "props": props, "citizens": citizens}
+		s["layout"] = layout
+		return layout
+
+	def is_inside_settlement(self, wx: float, wz: float) -> bool:
+		rx = math.floor(wx / REGION_SIZE)
+		rz = math.floor(wz / REGION_SIZE)
+		for drx in (-1, 0, 1):
+			for drz in (-1, 0, 1):
+				s = self.get_settlement_at_region(rx + drx, rz + drz)
+				if s is not None and 1.15 >= self._settlement_norm_dist(wx, wz, s):
+					return True
+		return False
+
+
 	def generate_chunk_seed_objects(self, cx: int, cz: int) -> List[dict]:
 		key = (cx, cz)
 		if key in self.chunk_seed_cache:
@@ -220,11 +680,10 @@ class WorldManager:
 		def in_chunk(px: float, pz: float) -> bool:
 			return x0 <= px < x1 and z0 <= pz < z1
 
-		# 1. Check overlapping settlements for buildings, walls, fences, props & citizens
-		rx_min = math.floor((x0 - 64.0) / REGION_SIZE)
-		rx_max = math.floor((x1 + 64.0) / REGION_SIZE)
-		rz_min = math.floor((z0 - 64.0) / REGION_SIZE)
-		rz_max = math.floor((z1 + 64.0) / REGION_SIZE)
+		rx_min = math.floor((x0 - 280.0) / REGION_SIZE)
+		rx_max = math.floor((x1 + 280.0) / REGION_SIZE)
+		rz_min = math.floor((z0 - 280.0) / REGION_SIZE)
+		rz_max = math.floor((z1 + 280.0) / REGION_SIZE)
 
 		in_any_settlement = False
 		for rx in range(rx_min, rx_max + 1):
@@ -232,129 +691,51 @@ class WorldManager:
 				s = self.get_settlement_at_region(rx, rz)
 				if s is None:
 					continue
-				scx, scz, base_y, rad = s["cx"], s["cz"], s["base_y"], s["radius"]
-				if math.hypot((x0 + cs * 0.5) - scx, (z0 + cs * 0.5) - scz) <= rad + cs:
+				scx, scz, rad = s["cx"], s["cz"], s["radius"]
+				if math.hypot((x0 + cs * 0.5) - scx, (z0 + cs * 0.5) - scz) <= rad * 1.5 + cs:
 					in_any_settlement = True
 
-				# Central village well
-				if in_chunk(scx, scz):
-					objs.append({
-						"seed_idx": len(objs),
-						"archetype_key": "prop_village_well",
-						"x": scx, "y": base_y, "z": scz, "yaw": 0.0, "faction_id": 1
-					})
+				layout = self.get_settlement_layout(s)
 
-				# Walk-in cottages around plaza ring (radius ~16m)
-				house_count = 6 if s["is_town"] else 4
-				for i in range(house_count):
-					ang = (i / house_count) * math.pi * 2.0 + 0.35
-					hx = scx + math.cos(ang) * 16.5
-					hz = scz + math.sin(ang) * 16.5
-					# Face doorway (-Z) toward the plaza center
-					hyaw = math.atan2(-(scx - hx), -(scz - hz))
-					if in_chunk(hx, hz):
+				for p in layout["props"]:
+					if in_chunk(p["x"], p["z"]):
 						objs.append({
 							"seed_idx": len(objs),
-							"archetype_key": "struct_cottage",
-							"x": hx, "y": base_y, "z": hz, "yaw": hyaw, "faction_id": 1
+							"archetype_key": p["archetype_key"],
+							"x": p["x"], "y": p["y"], "z": p["z"],
+							"yaw": p["yaw"], "faction_id": 1
 						})
-						# Interior furniture (bed & table)
-						sin_h, cos_h = math.sin(hyaw), math.cos(hyaw)
-						bx = hx + cos_h * 1.7 + sin_h * 1.1
-						bz = hz - sin_h * 1.7 + cos_h * 1.1
+
+				for b in layout["buildings"]:
+					if in_chunk(b["x"], b["z"]):
 						objs.append({
 							"seed_idx": len(objs),
-							"archetype_key": "prop_wooden_bed",
-							"x": bx, "y": base_y + 0.15, "z": bz, "yaw": hyaw, "faction_id": 1
+							"archetype_key": b["archetype_key"],
+							"x": b["x"], "y": b["y"], "z": b["z"],
+							"yaw": b["yaw"], "faction_id": 1
 						})
-						tx = hx - cos_h * 1.5 + sin_h * 0.9
-						tz = hz + sin_h * 1.5 + cos_h * 0.9
+
+				for w in layout["walls"]:
+					if in_chunk(w["x"], w["z"]):
 						objs.append({
 							"seed_idx": len(objs),
-							"archetype_key": "prop_oak_table",
-							"x": tx, "y": base_y + 0.15, "z": tz, "yaw": hyaw, "faction_id": 1
+							"archetype_key": w["archetype_key"],
+							"x": w["x"], "y": w["y"], "z": w["z"],
+							"yaw": w["yaw"], "faction_id": 1
 						})
 
-					# Unique resident citizen outside each cottage
-					nx = scx + math.cos(ang) * 10.5
-					nz = scz + math.sin(ang) * 10.5
-					if in_chunk(nx, nz):
-						ch = _hash2d(s["seed"], i + 11, i + 29)
-						citizen_keys = (
-							"humanoid_imperial_male",
-							"humanoid_imperial_female",
-							"humanoid_imperial_boy",
-							"humanoid_imperial_girl"
-						)
-						ckey = citizen_keys[ch % len(citizen_keys)]
-						fname = CITIZEN_FIRST_NAMES[(ch >> 3) % len(CITIZEN_FIRST_NAMES)]
-						sname = CITIZEN_SURNAMES[(ch >> 9) % len(CITIZEN_SURNAMES)]
+				for c in layout["citizens"]:
+					if in_chunk(c["x"], c["z"]):
 						objs.append({
 							"seed_idx": len(objs),
-							"archetype_key": ckey,
-							"citizen_name": f"{fname} {sname}",
-							"x": nx, "y": base_y + 0.05, "z": nz, "yaw": hyaw + math.pi, "faction_id": 1
+							"archetype_key": c["archetype_key"],
+							"citizen_name": c["citizen_name"],
+							"x": c["x"], "y": c["y"], "z": c["z"],
+							"yaw": c["yaw"], "faction_id": 1
 						})
 
-				# Market stalls & street lanterns flanking the plaza
-				for m in range(2):
-					mang = m * math.pi + 0.85
-					mx = scx + math.cos(mang) * 8.2
-					mz = scz + math.sin(mang) * 8.2
-					myaw = math.atan2(-(scx - mx), -(scz - mz))
-					if in_chunk(mx, mz):
-						objs.append({
-							"seed_idx": len(objs),
-							"archetype_key": "prop_market_stall",
-							"x": mx, "y": base_y, "z": mz, "yaw": myaw, "faction_id": 1
-						})
-
-				for l_idx in range(4):
-					lang = (l_idx / 4.0) * math.pi * 2.0 + 0.2
-					lx = scx + math.cos(lang) * 7.2
-					lz = scz + math.sin(lang) * 7.2
-					if in_chunk(lx, lz):
-						objs.append({
-							"seed_idx": len(objs),
-							"archetype_key": "prop_lantern_post",
-
-
-							"x": lx, "y": base_y, "z": lz, "yaw": lang, "faction_id": 1
-						})
-
-				# Perimeter stone walls (towns) or split-rail fences (hamlets) with road gate openings
-				seg_count = 28 if s["is_town"] else 24
-				perim_r = rad - 2.0
-				wall_key = "struct_stone_wall" if s["is_town"] else "struct_wood_fence"
-				for p_idx in range(seg_count):
-					pang = (p_idx / seg_count) * math.pi * 2.0
-					wx = scx + math.cos(pang) * perim_r
-					wz = scz + math.sin(pang) * perim_r
-					if self.sample_road_factor(wx, wz) > 0.25:
-						continue
-					if in_chunk(wx, wz):
-						wyaw = math.atan2(-(scx - wx), -(scz - wz))
-						objs.append({
-							"seed_idx": len(objs),
-							"archetype_key": wall_key,
-							"x": wx, "y": base_y, "z": wz, "yaw": wyaw, "faction_id": 1
-						})
-
-				if s["is_town"]:
-					for t_idx in range(4):
-						tang = (t_idx / 4.0) * math.pi * 2.0 + 0.785
-						tx = scx + math.cos(tang) * (perim_r + 0.8)
-						tz = scz + math.sin(tang) * (perim_r + 0.8)
-						if in_chunk(tx, tz):
-							objs.append({
-								"seed_idx": len(objs),
-								"archetype_key": "struct_watchtower",
-								"x": tx, "y": base_y, "z": tz, "yaw": tang, "faction_id": 1
-							})
-
-		# 2. Wilderness trees, ore veins, and occasional roadside landmarks outside settlements
 		ch_hash = _hash2d(self.world_seed, cx, cz)
-		wild_count = 6 if not in_any_settlement else 1
+		wild_count = 6 if not in_any_settlement else 0
 		for w_i in range(wild_count):
 			wh = _hash2d(ch_hash, w_i + 101, w_i + 307)
 			wx = x0 + ((wh & 0xFF) / 255.0) * cs
@@ -375,6 +756,177 @@ class WorldManager:
 
 		self.chunk_seed_cache[key] = objs
 		return objs
+
+	# def generate_chunk_seed_objects(self, cx: int, cz: int) -> List[dict]:
+	# 	key = (cx, cz)
+	# 	if key in self.chunk_seed_cache:
+	# 		return self.chunk_seed_cache[key]
+
+	# 	cs = CFG.CHUNK_SIZE
+	# 	x0 = cx * cs
+	# 	z0 = cz * cs
+	# 	x1 = x0 + cs
+	# 	z1 = z0 + cs
+	# 	objs: List[dict] = []
+
+	# 	def in_chunk(px: float, pz: float) -> bool:
+	# 		return x0 <= px < x1 and z0 <= pz < z1
+
+	# 	# 1. Check overlapping settlements for buildings, walls, fences, props & citizens
+	# 	rx_min = math.floor((x0 - 64.0) / REGION_SIZE)
+	# 	rx_max = math.floor((x1 + 64.0) / REGION_SIZE)
+	# 	rz_min = math.floor((z0 - 64.0) / REGION_SIZE)
+	# 	rz_max = math.floor((z1 + 64.0) / REGION_SIZE)
+
+	# 	in_any_settlement = False
+	# 	for rx in range(rx_min, rx_max + 1):
+	# 		for rz in range(rz_min, rz_max + 1):
+	# 			s = self.get_settlement_at_region(rx, rz)
+	# 			if s is None:
+	# 				continue
+	# 			scx, scz, base_y, rad = s["cx"], s["cz"], s["base_y"], s["radius"]
+	# 			if math.hypot((x0 + cs * 0.5) - scx, (z0 + cs * 0.5) - scz) <= rad + cs:
+	# 				in_any_settlement = True
+
+	# 			# Central village well
+	# 			if in_chunk(scx, scz):
+	# 				objs.append({
+	# 					"seed_idx": len(objs),
+	# 					"archetype_key": "prop_village_well",
+	# 					"x": scx, "y": base_y, "z": scz, "yaw": 0.0, "faction_id": 1
+	# 				})
+
+	# 			# Walk-in cottages around plaza ring (radius ~16m)
+	# 			house_count = 6 if s["is_town"] else 4
+	# 			for i in range(house_count):
+	# 				ang = (i / house_count) * math.pi * 2.0 + 0.35
+	# 				hx = scx + math.cos(ang) * 16.5
+	# 				hz = scz + math.sin(ang) * 16.5
+	# 				# Face doorway (-Z) toward the plaza center
+	# 				hyaw = math.atan2(-(scx - hx), -(scz - hz))
+	# 				if in_chunk(hx, hz):
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": "struct_cottage",
+	# 						"x": hx, "y": base_y, "z": hz, "yaw": hyaw, "faction_id": 1
+	# 					})
+	# 					# Interior furniture (bed & table)
+	# 					sin_h, cos_h = math.sin(hyaw), math.cos(hyaw)
+	# 					bx = hx + cos_h * 1.7 + sin_h * 1.1
+	# 					bz = hz - sin_h * 1.7 + cos_h * 1.1
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": "prop_wooden_bed",
+	# 						"x": bx, "y": base_y + 0.15, "z": bz, "yaw": hyaw, "faction_id": 1
+	# 					})
+	# 					tx = hx - cos_h * 1.5 + sin_h * 0.9
+	# 					tz = hz + sin_h * 1.5 + cos_h * 0.9
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": "prop_oak_table",
+	# 						"x": tx, "y": base_y + 0.15, "z": tz, "yaw": hyaw, "faction_id": 1
+	# 					})
+
+	# 				# Unique resident citizen outside each cottage
+	# 				nx = scx + math.cos(ang) * 10.5
+	# 				nz = scz + math.sin(ang) * 10.5
+	# 				if in_chunk(nx, nz):
+	# 					ch = _hash2d(s["seed"], i + 11, i + 29)
+	# 					citizen_keys = (
+	# 						"humanoid_imperial_male",
+	# 						"humanoid_imperial_female",
+	# 						"humanoid_imperial_boy",
+	# 						"humanoid_imperial_girl"
+	# 					)
+	# 					ckey = citizen_keys[ch % len(citizen_keys)]
+	# 					fname = CITIZEN_FIRST_NAMES[(ch >> 3) % len(CITIZEN_FIRST_NAMES)]
+	# 					sname = CITIZEN_SURNAMES[(ch >> 9) % len(CITIZEN_SURNAMES)]
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": ckey,
+	# 						"citizen_name": f"{fname} {sname}",
+	# 						"x": nx, "y": base_y + 0.05, "z": nz, "yaw": hyaw + math.pi, "faction_id": 1
+	# 					})
+
+	# 			# Market stalls & street lanterns flanking the plaza
+	# 			for m in range(2):
+	# 				mang = m * math.pi + 0.85
+	# 				mx = scx + math.cos(mang) * 8.2
+	# 				mz = scz + math.sin(mang) * 8.2
+	# 				myaw = math.atan2(-(scx - mx), -(scz - mz))
+	# 				if in_chunk(mx, mz):
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": "prop_market_stall",
+	# 						"x": mx, "y": base_y, "z": mz, "yaw": myaw, "faction_id": 1
+	# 					})
+
+	# 			for l_idx in range(4):
+	# 				lang = (l_idx / 4.0) * math.pi * 2.0 + 0.2
+	# 				lx = scx + math.cos(lang) * 7.2
+	# 				lz = scz + math.sin(lang) * 7.2
+	# 				if in_chunk(lx, lz):
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": "prop_lantern_post",
+
+
+	# 						"x": lx, "y": base_y, "z": lz, "yaw": lang, "faction_id": 1
+	# 					})
+
+	# 			# Perimeter stone walls (towns) or split-rail fences (hamlets) with road gate openings
+	# 			seg_count = 28 if s["is_town"] else 24
+	# 			perim_r = rad - 2.0
+	# 			wall_key = "struct_stone_wall" if s["is_town"] else "struct_wood_fence"
+	# 			for p_idx in range(seg_count):
+	# 				pang = (p_idx / seg_count) * math.pi * 2.0
+	# 				wx = scx + math.cos(pang) * perim_r
+	# 				wz = scz + math.sin(pang) * perim_r
+	# 				if self.sample_road_factor(wx, wz) > 0.25:
+	# 					continue
+	# 				if in_chunk(wx, wz):
+	# 					wyaw = math.atan2(-(scx - wx), -(scz - wz))
+	# 					objs.append({
+	# 						"seed_idx": len(objs),
+	# 						"archetype_key": wall_key,
+	# 						"x": wx, "y": base_y, "z": wz, "yaw": wyaw, "faction_id": 1
+	# 					})
+
+	# 			if s["is_town"]:
+	# 				for t_idx in range(4):
+	# 					tang = (t_idx / 4.0) * math.pi * 2.0 + 0.785
+	# 					tx = scx + math.cos(tang) * (perim_r + 0.8)
+	# 					tz = scz + math.sin(tang) * (perim_r + 0.8)
+	# 					if in_chunk(tx, tz):
+	# 						objs.append({
+	# 							"seed_idx": len(objs),
+	# 							"archetype_key": "struct_watchtower",
+	# 							"x": tx, "y": base_y, "z": tz, "yaw": tang, "faction_id": 1
+	# 						})
+
+	# 	# 2. Wilderness trees, ore veins, and occasional roadside landmarks outside settlements
+	# 	ch_hash = _hash2d(self.world_seed, cx, cz)
+	# 	wild_count = 6 if not in_any_settlement else 1
+	# 	for w_i in range(wild_count):
+	# 		wh = _hash2d(ch_hash, w_i + 101, w_i + 307)
+	# 		wx = x0 + ((wh & 0xFF) / 255.0) * cs
+	# 		wz = z0 + (((wh >> 8) & 0xFF) / 255.0) * cs
+	# 		wy = self.sample_height_exact(wx, wz)
+	# 		if 1.8 > wy:
+	# 			continue
+	# 		if self.sample_road_factor(wx, wz) > 0.1:
+	# 			continue
+	# 		akey = "flora_ash_pine" if (wh % 4) != 0 else "mineral_iron_vein"
+	# 		objs.append({
+	# 			"seed_idx": len(objs),
+	# 			"archetype_key": akey,
+	# 			"x": wx, "y": wy, "z": wz,
+	# 			"yaw": ((wh >> 16) & 0xFF) / 255.0 * math.pi * 2.0,
+	# 			"faction_id": 0
+	# 		})
+
+	# 	self.chunk_seed_cache[key] = objs
+	# 	return objs
 
 	def promote_seed_object(self, cx: int, cz: int, seed_obj_idx: int) -> int:
 		key = (cx, cz, seed_obj_idx)
@@ -405,45 +957,133 @@ class WorldManager:
 		return handle
 
 
+	# def ensure_settlement_citizens_spawned(self, wx: float, wz: float) -> None:
+	# 	"""Materializes dormant deterministic citizens in settlements near (wx, wz) once per settlement."""
+	# 	rx = math.floor(wx / REGION_SIZE)
+	# 	rz = math.floor(wz / REGION_SIZE)
+	# 	for drx in (-1, 0, 1):
+	# 		for drz in (-1, 0, 1):
+	# 			s = self.get_settlement_at_region(rx + drx, rz + drz)
+	# 			if s is None:
+	# 				continue
+	# 			s_key = (s["rx"], s["rz"])
+	# 			if s_key in self._spawned_settlements:
+	# 				continue
+	# 			if math.hypot(wx - s["cx"], wz - s["cz"]) > s["radius"] * 1.3 + 48.0:
+	# 				continue
+
+	# 			self._spawned_settlements.add(s_key)
+	# 			layout = self.get_settlement_layout(s)
+	# 			spawned = 0
+	# 			for spec in layout["citizens"]:
+	# 				if spawned >= 28:
+	# 					break
+	# 				aid = self.schema.key_to_id.get(spec["archetype_key"], 0)
+	# 				if aid == 0:
+	# 					continue
+	# 				handle = self.entities.spawn(
+	# 					archetype_id=aid,
+	# 					x=spec["x"],
+	# 					y=spec["y"],
+	# 					z=spec["z"],
+	# 					yaw=spec["yaw"],
+	# 					faction_id=1,
+	# 					extra_flags=CFG.FLAG_AI_AGENT | CFG.FLAG_DIRTY_NET
+	# 				)
+	# 				if handle != CFG.NULL_ENTITY:
+	# 					self.citizen_names[handle] = spec["citizen_name"]
+	# 					self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])
+	# 					spawned += 1
+
+	def sync_citizens_around_players(self, player_positions: List[Tuple[float, float]]) -> None:
+		"""Streams up to 28 citizens per player (78m wake / 92m despawn), strictly inside town bounds."""
+		if not player_positions:
+			return
+
+		# 1. Despawn citizens once >92m away from ALL active players
+		stale_keys = []
+		active_coords: List[Tuple[float, float]] = []
+		for key, handle in self.active_citizen_handles.items():
+			idx = self.entities.resolve_index(handle)
+			if idx == 0:
+				stale_keys.append(key)
+				continue
+			f = int(self.entities.flags[idx])
+			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_DEAD) != 0:
+				stale_keys.append(key)
+				continue
+			cx = float(self.entities.pos[idx, 0])
+			cz = float(self.entities.pos[idx, 2])
+			if all(math.hypot(px - cx, pz - cz) > 92.0 for px, pz in player_positions):
+				self.entities.destroy(handle)
+				self.citizen_names.pop(handle, None)
+				self.citizen_homes.pop(handle, None)
+				stale_keys.append(key)
+			else:
+				active_coords.append((cx, cz))
+
+		for k in stale_keys:
+			self.active_citizen_handles.pop(k, None)
+
+		# 2. For EACH player independently, fill up to 28 closest citizens within 78m (strictly inside town)
+		per_player_cap = 28
+		for px, pz in player_positions:
+			local_count = sum(1 for cx, cz in active_coords if 80.0 >= math.hypot(px - cx, pz - cz))
+			if local_count >= per_player_cap:
+				continue
+
+			rx0 = math.floor(px / REGION_SIZE)
+			rz0 = math.floor(pz / REGION_SIZE)
+			for drx in (-1, 0, 1):
+				for drz in (-1, 0, 1):
+					if local_count >= per_player_cap:
+						break
+					r_key = (rx0 + drx, rz0 + drz)
+					s = self.get_settlement_at_region(r_key[0], r_key[1])
+					if s is None:
+						continue
+					if math.hypot(px - s["cx"], pz - s["cz"]) > s["radius"] * 1.5 + 85.0:
+						continue
+
+					layout = self.get_settlement_layout(s)
+					nearby_specs = []
+					for c_idx, spec in enumerate(layout["citizens"]):
+						sx, sz = spec["x"], spec["z"]
+						if 0.94 >= self._settlement_norm_dist(sx, sz, s):
+							d = math.hypot(px - sx, pz - sz)
+							if 78.0 >= d:
+								nearby_specs.append((d, c_idx, spec))
+					nearby_specs.sort(key=lambda item: item[0])
+
+					for d, c_idx, spec in nearby_specs:
+						if local_count >= per_player_cap:
+							break
+						c_key = (r_key[0], r_key[1], c_idx)
+						existing = self.active_citizen_handles.get(c_key, CFG.NULL_ENTITY)
+						if existing != CFG.NULL_ENTITY and self.entities.resolve_index(existing) != 0:
+							continue
+
+						aid = self.schema.key_to_id.get(spec["archetype_key"], 1)
+						handle = self.entities.spawn(
+							archetype_id=aid,
+							x=spec["x"],
+							y=spec["y"],
+							z=spec["z"],
+							yaw=spec["yaw"],
+							faction_id=1,
+							extra_flags=CFG.FLAG_AI_AGENT | CFG.FLAG_DIRTY_NET
+						)
+						if handle != CFG.NULL_ENTITY:
+							self.active_citizen_handles[c_key] = handle
+							self.citizen_names[handle] = spec["citizen_name"]
+							self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])
+							active_coords.append((spec["x"], spec["z"]))
+							local_count += 1
+
+
 	def ensure_settlement_citizens_spawned(self, wx: float, wz: float) -> None:
-		"""Materializes dormant deterministic citizens in settlements near (wx, wz) as active AI agents."""
-		rx = math.floor(wx / REGION_SIZE)
-		rz = math.floor(wz / REGION_SIZE)
-		for drx in (-1, 0, 1):
-			for drz in (-1, 0, 1):
-				s = self.get_settlement_at_region(rx + drx, rz + drz)
-				if s is None:
-					continue
-				if math.hypot(wx - s["cx"], wz - s["cz"]) > s["radius"] + 48.0:
-					continue
-				cx_min = math.floor((s["cx"] - s["radius"]) / CFG.CHUNK_SIZE)
-				cx_max = math.floor((s["cx"] + s["radius"]) / CFG.CHUNK_SIZE)
-				cz_min = math.floor((s["cz"] - s["radius"]) / CFG.CHUNK_SIZE)
-				cz_max = math.floor((s["cz"] + s["radius"]) / CFG.CHUNK_SIZE)
-				for cx in range(cx_min, cx_max + 1):
-					for cz in range(cz_min, cz_max + 1):
-						objs = self.generate_chunk_seed_objects(cx, cz)
-						for spec in objs:
-							if "citizen_name" not in spec:
-								continue
-							key = (cx, cz, spec["seed_idx"])
-							existing = self.promoted_seed_objects.get(key, CFG.NULL_ENTITY)
-							if existing != CFG.NULL_ENTITY and self.entities.resolve_index(existing) != 0:
-								continue
-							aid = self.schema.key_to_id.get(spec["archetype_key"], 0)
-							if aid == 0:
-								continue
-							handle = self.entities.spawn(
-								archetype_id=aid,
-								x=spec["x"],
-								y=spec["y"],
-								z=spec["z"],
-								yaw=spec["yaw"],
-								faction_id=spec.get("faction_id", 1),
-								extra_flags=CFG.FLAG_AI_AGENT | CFG.FLAG_DIRTY_NET
-							)
-							if handle != CFG.NULL_ENTITY:
-								self.promoted_seed_objects[key] = handle
+		self.sync_citizens_around_players([(wx, wz)])
+
 
 
 def build_chunk_payload(cx: int, cz: int, world_seed: int, flora_aid: int, mineral_aid: int) -> dict:
