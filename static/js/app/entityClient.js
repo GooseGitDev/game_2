@@ -29,6 +29,9 @@ export class EntityStore {
 
 		this.age = new Float32Array(n).fill(26.0);
 
+		this.homeX = new Float32Array(n);
+		this.homeZ = new Float32Array(n);
+
 		// Interpolation Ring-State (Previous & Target network snapshots for smooth 60+ FPS rendering)
 		this.prevPos = new Float64Array(n * 3);
 		this.targetPos = new Float64Array(n * 3);
@@ -149,6 +152,9 @@ export class EntityStore {
 		this.bounds[p2 + 1] = this.schema.halfHeight[aid];
 
 		this.age[idx] = 26.0;
+
+		this.homeX[idx] = 0.0;
+		this.homeZ[idx] = 0.0;
 
 		const stride = CONFIG.MAX_LIMBS_PER_ARCHETYPE;
 		const lBase = idx * stride;

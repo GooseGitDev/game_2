@@ -255,7 +255,6 @@ class PhysicsServer:
 			return by_base - 2.4, by_base + 4.80 + 2.85 * t
 		return by_base - 2.4, by_base + 3.2
 
-
 	def step(self, dt: float) -> None:
 		"""Advances gravity, velocity integration, ballistic projectiles, stuck arrows, 3D building collisions, and entity separation."""
 		hwm = self.entities.high_water_mark
@@ -368,25 +367,33 @@ class PhysicsServer:
 				self.entities.mark_dirty(idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=False)
 				continue
 
-			# surf_y = -9999.0
-			# if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
-			# 	next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
-
-			# surf_y = -9999.0
-			# if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
-			# 	if (f & CFG.FLAG_PLAYER_OWNED) != 0 or (f & CFG.FLAG_GROUNDED) == 0:
-			# 		next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
-
-			surf_y = -9999.0
-			if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
-				is_moving = abs(vx) > 0.01 or abs(vz) > 0.01
-				if (f & CFG.FLAG_PLAYER_OWNED) != 0 or (f & CFG.FLAG_GROUNDED) == 0 or is_moving:
-					next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
-
-
+			ent_h = self.entities.make_handle(idx)
+			room = getattr(self, "active_interiors", {}).get(ent_h)
+			if room is not None:
+				r = float(bounds_arr[idx, 0])
+				ryaw = room["room_yaw"]
+				cos_r = math.cos(ryaw)
+				sin_r = math.sin(ryaw)
+				rel_x = next_x - room["anchor_x"]
+				rel_z = next_z - room["anchor_z"]
+				lx = rel_x * cos_r - rel_z * sin_r
+				lz = rel_x * sin_r + rel_z * cos_r
+				lim_w = max(0.5, room["iw"] - r)
+				lim_d = max(0.5, room["id"] - r)
+				lx = max(-lim_w, min(lim_w, lx))
+				lz = max(-lim_d, min(lim_d, lz))
+				next_x = room["anchor_x"] + (lx * cos_r + lz * sin_r)
+				next_z = room["anchor_z"] + (-lx * sin_r + lz * cos_r)
+				ground_y = float(room["anchor_y"])
+			else:
+				surf_y = -9999.0
+				if (f & CFG.FLAG_ANATOMY) != 0 and (f & CFG.FLAG_DEAD) == 0:
+					is_moving = abs(vx) > 0.01 or abs(vz) > 0.01
+					if (f & CFG.FLAG_PLAYER_OWNED) != 0 or (f & CFG.FLAG_GROUNDED) == 0 or is_moving:
+						next_x, next_z, surf_y = self._resolve_settlement_collisions(next_x, old_y, next_z, float(bounds_arr[idx, 0]))
+				ground_y = max(self.world.sample_height_exact(next_x, next_z), surf_y)
 
 			was_grounded = (f & CFG.FLAG_GROUNDED) != 0
-			ground_y = max(self.world.sample_height_exact(next_x, next_z), surf_y)
 			if ground_y >= next_y:
 				next_y = ground_y
 				vy = 0.0

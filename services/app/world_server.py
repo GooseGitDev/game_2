@@ -424,11 +424,13 @@ class WorldManager:
 
 	def _populate_household(self, citizens: List[dict], seed: int, lot_idx: int, bx: float, by: float, bz: float, byaw: float, hd: float) -> None:
 		hh = _hash2d(seed, lot_idx * 37 + 13, int(bx) ^ int(bz))
-		surname = generate_family_surname(hh)
 		sin_b = math.sin(byaw)
 		cos_b = math.cos(byaw)
 		front_x = bx - sin_b * (hd + 1.8)
 		front_z = bz - cos_b * (hd + 1.8)
+
+		surname_hash = _hash2d(int(round(front_x * 10.0)), int(round(front_z * 10.0)), 7717)
+		surname = generate_family_surname(surname_hash)
 
 		# Parent base age (24..50)
 		parent_age = 24.0 + float((hh >> 8) % 27)
@@ -467,9 +469,10 @@ class WorldManager:
 				"archetype_key": akey,
 				"citizen_name": f"{given} {surname}",
 				"family_surname": surname,
+				"name_seed": mh,
 				"age": age_val,
-				"home_x": bx,
-				"home_z": bz,
+				"home_x": front_x,
+				"home_z": front_z,
 				"x": wx,
 				"y": wy,
 				"z": wz,
@@ -1171,7 +1174,10 @@ class WorldManager:
 								hs, ws = compute_age_morph(age_val)
 								self.entities.bounds[ent_idx, 0] *= ws
 								self.entities.bounds[ent_idx, 1] *= hs
-								self.entities.seed_obj_idx[ent_idx] = max(1, min(65535, int(round(age_val * 10.0))))
+								self.entities.home_x[ent_idx] = float(spec.get("home_x", 0.0))
+								self.entities.home_z[ent_idx] = float(spec.get("home_z", 0.0))
+								self.entities.seed_obj_idx[ent_idx] = int(spec.get("name_seed", 1)) & 0xFFFF
+
 							self.active_citizen_handles[c_key] = handle
 							self.citizen_names[handle] = spec["citizen_name"]
 							self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])

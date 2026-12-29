@@ -50,6 +50,9 @@ class GameServer:
 		self.persistence = PersistenceServer(self.entities, self.world)
 		self.network = NetworkServer(self.entities)
 
+		self.active_interiors: Dict[int, dict] = {}
+		self.physics.active_interiors = self.active_interiors
+
 		self._running: bool = False
 		self._loop_task: Optional[asyncio.Task] = None
 		self._worker_pool: Optional[ProcessPoolExecutor] = None
@@ -308,6 +311,95 @@ class GameServer:
 		ay = float(self.entities.pos[actor_idx, 1])
 		az = float(self.entities.pos[actor_idx, 2])
 
+		if action_type == 4:
+			use_offset = (seed_obj_idx & 0x8000) != 0
+			b_idx = seed_obj_idx & 0x7FFF
+
+			# If player is already inside an interior, check exit door or mode switch
+			cur_int = self.active_interiors.get(actor_handle)
+			if cur_int is not None and b_idx == 0x7FFF:
+				# Exit back to exterior doorstep
+				ext_x = cur_int["door_out_x"]
+				ext_y = cur_int["door_out_y"]
+				ext_z = cur_int["door_out_z"]
+				self.entities.pos[actor_idx, 0] = ext_x
+				self.entities.pos[actor_idx, 1] = ext_y
+				self.entities.pos[actor_idx, 2] = ext_z
+				self.entities.vel[actor_idx, :] = 0.0
+				self.entities.yaw_pitch[actor_idx, 0] = cur_int["ext_yaw"]
+				self.entities.set_yaw_quaternion(actor_idx, cur_int["ext_yaw"])
+				self.entities.mark_dirty(actor_idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL, persist=True)
+				del self.active_interiors[actor_handle]
+				return
+
+			s = self.world.get_settlement_at_region(cx, cz)
+			if s is None:
+				return
+			layout = self.world.get_settlement_layout(s)
+			buildings = layout.get("buildings", [])
+			if b_idx >= len(buildings):
+				return
+			b = buildings[b_idx]
+			byaw = float(b["yaw"])
+			sin_b = math.sin(byaw)
+			cos_b = math.cos(byaw)
+			hw = float(b["half_w"])
+			hd = float(b["half_d"])
+			bh = float(b.get("height", 3.2))
+			by_base = float(b.get("y", s["base_y"]))
+
+			door_x = float(b["x"]) - sin_b * hd
+			door_z = float(b["z"]) - cos_b * hd
+			if cur_int is None and math.hypot(ax - door_x, az - door_z) > 4.2:
+				return
+
+			if use_offset:
+				anchor_x = float((cx * 64 + b_idx) * 256)
+				anchor_y = 2000.0
+				anchor_z = float((cz * 64) * 256)
+				room_yaw = 0.0
+			else:
+				anchor_x = float(b["x"])
+				anchor_y = by_base + 0.14
+				anchor_z = float(b["z"])
+				room_yaw = byaw
+
+			r_sin = math.sin(room_yaw)
+			r_cos = math.cos(room_yaw)
+			iw = max(1.4, hw - 0.16)
+			id_half = max(1.4, hd - 0.16)
+			spawn_in_x = anchor_x - r_sin * (id_half - 0.85)
+			spawn_in_z = anchor_z - r_cos * (id_half - 0.85)
+			in_yaw = room_yaw
+
+			self.entities.pos[actor_idx, 0] = spawn_in_x
+			self.entities.pos[actor_idx, 1] = anchor_y + 0.02
+			self.entities.pos[actor_idx, 2] = spawn_in_z
+			self.entities.vel[actor_idx, :] = 0.0
+			self.entities.yaw_pitch[actor_idx, 0] = in_yaw
+			self.entities.set_yaw_quaternion(actor_idx, in_yaw)
+			self.entities.flags[actor_idx] |= CFG.FLAG_GROUNDED
+			self.entities.mark_dirty(actor_idx, CFG.DELTA_POS | CFG.DELTA_ROT | CFG.DELTA_VEL | CFG.DELTA_FLAGS, persist=True)
+
+			self.active_interiors[actor_handle] = {
+				"rx": cx,
+				"rz": cz,
+				"b_idx": b_idx,
+				"use_offset": use_offset,
+				"anchor_x": anchor_x,
+				"anchor_y": anchor_y,
+				"anchor_z": anchor_z,
+				"room_yaw": room_yaw,
+				"iw": iw,
+				"id": id_half,
+				"ih": max(2.2, bh - 0.12),
+				"door_out_x": float(b["x"]) - sin_b * (hd + 1.15),
+				"door_out_y": by_base + 0.05,
+				"door_out_z": float(b["z"]) - cos_b * (hd + 1.15),
+				"ext_yaw": byaw,
+			}
+			return
+
 		if target_handle == CFG.NULL_ENTITY and seed_obj_idx != 0xFFFF:
 			target_handle = self.world.promote_seed_object(cx, cz, seed_obj_idx)
 
@@ -336,6 +428,7 @@ class GameServer:
 					self.entities.insert_into_container(actor_handle, ah)
 		elif action_type == 1:
 			self.systems.perform_primary_attack(actor_idx)
+
 
 
 	def _handle_container_op(

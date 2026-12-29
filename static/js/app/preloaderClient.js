@@ -64,6 +64,11 @@ export class PreloaderClient {
 		items.push({ priority: 1, type: 'geom', key: 'geom_bed', tags: ['procedural', 'prop'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_table', tags: ['procedural', 'prop'] });
 
+		items.push({ priority: 1, type: 'geom', key: 'geom_hearth_fireplace', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_wooden_chair', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_bookshelf', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_woven_rug', tags: ['procedural', 'prop'] });
+
 		items.push({ priority: 1, type: 'geom', key: 'geom_longhouse', tags: ['procedural', 'structure'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_manor', tags: ['procedural', 'structure'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_smithy', tags: ['procedural', 'structure'] });
@@ -254,10 +259,9 @@ export class PreloaderClient {
 			const lowerLimb = new THREE.CylinderGeometry(0.018, 0.011, 0.56, 6);
 			lowerLimb.rotateX(-0.34);
 			lowerLimb.translate(0, -0.40, 0.05);
-			const stringGeo = new THREE.CylinderGeometry(0.0035, 0.0035, 1.18, 4);
-			stringGeo.translate(0, -0.06, 0.14);
-			return this._mergeSimpleGeometries([grip, upperLimb, lowerLimb, stringGeo]);
+			return this._mergeSimpleGeometries([grip, upperLimb, lowerLimb]);
 		}
+
 
 		if (key === 'geom_arrow') {
 			const shaft = new THREE.CylinderGeometry(0.007, 0.007, 0.78, 6);
@@ -394,6 +398,40 @@ export class PreloaderClient {
 			return this._mergeSimpleGeometries([top, leg1, leg2, leg3, leg4]);
 		}
 
+		if (key === 'geom_hearth_fireplace') {
+			const base = this._paintGeoColor(new THREE.BoxGeometry(1.5, 1.35, 0.72), 0x5c6066);
+			base.translate(0, 0.675, 0);
+			const chimney = this._paintGeoColor(new THREE.BoxGeometry(0.85, 1.85, 0.55), 0x4f5359);
+			chimney.translate(0, 2.15, -0.05);
+			const embers = this._paintGeoColor(new THREE.BoxGeometry(0.75, 0.25, 0.35), 0xd95b26);
+			embers.translate(0, 0.22, 0.16);
+			return this._mergeSimpleGeometries([base, chimney, embers]);
+		}
+		if (key === 'geom_wooden_chair') {
+			const seat = new THREE.BoxGeometry(0.46, 0.06, 0.46);
+			seat.translate(0, 0.45, 0);
+			const back = new THREE.BoxGeometry(0.46, 0.52, 0.06);
+			back.translate(0, 0.72, -0.20);
+			const legs = [
+				[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]
+			].map(([lx, lz]) => {
+				const l = new THREE.BoxGeometry(0.06, 0.45, 0.06);
+				l.translate(lx, 0.225, lz);
+				return l;
+			});
+			return this._mergeSimpleGeometries([seat, back, ...legs]);
+		}
+		if (key === 'geom_bookshelf') {
+			const frame = new THREE.BoxGeometry(1.05, 1.85, 0.36);
+			frame.translate(0, 0.925, 0);
+			return frame;
+		}
+		if (key === 'geom_woven_rug') {
+			const rug = new THREE.CylinderGeometry(1.25, 1.25, 0.025, 16);
+			rug.scale(1.25, 1.0, 0.85);
+			rug.translate(0, 0.0125, 0);
+			return rug;
+		}
 
 		if (key === 'geom_cottage') {
 			const plinth = this._paintGeoColor(new THREE.BoxGeometry(6.2, 2.70, 5.2), 0x5c5852);
@@ -618,13 +656,18 @@ export class PreloaderClient {
 	}
 
 	getArchetypeMaterial(aid) {
-		const mat = this.materials.get(`mat_arch_${aid}`) || this.materials.get('mat_arch_1');
-		if (mat && (aid === 16 || (aid >= 25 && 32 >= aid)) && !mat.vertexColors) {
-			mat.vertexColors = true;
-			mat.color.setHex(0xffffff);
-			mat.needsUpdate = true;
+		const mat = this.materials.get(`mat_arch_${aid}`);
+		const meta = this.schema.idToMeta[aid];
+		if (mat && meta && Array.isArray(meta.taxonomy) && meta.taxonomy.includes('structure') && !mat.vertexColors) {
+			const cloned = mat.clone();
+			cloned.color.setHex(0xffffff);
+			cloned.vertexColors = true;
+			cloned.needsUpdate = true;
+			this.materials.set(`mat_arch_${aid}`, cloned);
+			return cloned;
 		}
-		return mat;
+		return mat || this.materials.get('mat_default');
 	}
+
 
 }

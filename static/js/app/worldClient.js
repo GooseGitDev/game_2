@@ -38,22 +38,27 @@ const _FEMALE_ENDINGS = ['a', 'ia', 'ina', 'elle', 'wen', 'ra', 'lyn', 'ora', 'i
 const _SURNAME_PREFIX = ['Ash', 'Briar', 'Brook', 'Copper', 'Dun', 'Ember', 'Fair', 'Frost', 'Grey', 'Hearth', 'High', 'Iron', 'Moss', 'Oak', 'Red', 'River', 'Silver', 'Stone', 'Thorn', 'West', 'White', 'Wood'];
 const _SURNAME_SUFFIX = ['bank', 'bridge', 'brook', 'cliff', 'croft', 'dale', 'fell', 'field', 'ford', 'gate', 'glen', 'haven', 'hill', 'holm', 'mead', 'ridge', 'stead', 'vale', 'ward', 'water', 'wick', 'wood'];
 
-export function generateProceduralNpcName(handle, aid) {
-	const h = hash2dU32(handle >>> 0, aid * 31 + 7, 1337);
-	const isFemale = (aid === 10 || aid === 12);
+export function generateProceduralNpcName(seed, aid, homeX = 0, homeZ = 0) {
+	const h = (seed >>> 0);
+	const isFemale = (aid === 150 || aid === 10 || aid === 12);
+
 	const onset = _NAME_ONSETS[h % _NAME_ONSETS.length];
 	const useMid = ((h >>> 5) & 1) === 1;
 	const mid = useMid ? _NAME_MIDS[(h >>> 6) % _NAME_MIDS.length] : '';
 	const endings = isFemale ? _FEMALE_ENDINGS : _MALE_ENDINGS;
 	const end = endings[(h >>> 11) % endings.length];
-	const rawGiven = `${onset}${mid}${end}`;
+	const rawGiven = `${onset}${mid}{end}`.replace('{end}', end);
 	const given = rawGiven[0].toUpperCase() + rawGiven.slice(1).toLowerCase();
 
-	const sh = hash2dU32(handle >>> 0, 911, 42069);
+	const hasHome = Math.abs(homeX) > 0.1 || Math.abs(homeZ) > 0.1;
+	const sh = hasHome
+		? hash2dU32(Math.round(homeX * 10) | 0, Math.round(homeZ * 10) | 0, 7717)
+		: hash2dU32(h, 911, 42069);
 	const p = _SURNAME_PREFIX[sh % _SURNAME_PREFIX.length];
 	const s = _SURNAME_SUFFIX[(sh >>> 7) % _SURNAME_SUFFIX.length];
 	return `${given} ${p}${s}`;
 }
+
 
 export class WorldClient {
 	constructor(scene, preloader, worldSeed = CONFIG.DEFAULT_WORLD_SEED) {
@@ -65,6 +70,10 @@ export class WorldClient {
 		this.worldRoot = new THREE.Group();
 		this.worldRoot.name = 'WorldRoot';
 		this.scene.add(this.worldRoot);
+
+		this.useOffsetInteriors = true;
+		this.activeInterior = null;
+		this._interiorGroup = null;
 
 		this.chunks = new Map();
 		this.hiddenSeedObjects = new Map();
@@ -185,6 +194,20 @@ export class WorldClient {
 	updateAroundCamera(camWorldX, camWorldZ) {
 		this.updateFloatingOrigin(camWorldX, camWorldZ);
 
+		if (this._interiorGroup && this.activeInterior) {
+			this._interiorGroup.position.set(
+				this.activeInterior.anchorX - this.floatingOrigin[0],
+				this.activeInterior.anchorY - this.floatingOrigin[1],
+				this.activeInterior.anchorZ - this.floatingOrigin[2]
+			);
+			const hideExterior = Boolean(this.activeInterior.useOffset);
+			this.worldRoot.visible = !hideExterior;
+			this.waterPlane.visible = !hideExterior;
+		} else {
+			this.worldRoot.visible = true;
+			this.waterPlane.visible = true;
+		}
+
 		this.waterPlane.position.set(
 			camWorldX - this.floatingOrigin[0],
 			-this.floatingOrigin[1],
@@ -197,6 +220,7 @@ export class WorldClient {
 		if (ccx === this._lastCamChunkX && ccz === this._lastCamChunkZ) {
 			return;
 		}
+
 		this._lastCamChunkX = ccx;
 		this._lastCamChunkZ = ccz;
 
@@ -1426,12 +1450,22 @@ export class WorldClient {
 		const seedMeshes = new Map();
 		let seedIdx = 0;
 
+		const shapeToAid = new Map();
+		const idToMeta = this.preloader.schema.idToMeta || [];
+		for (let i = 1; i !== idToMeta.length; i++) {
+			const m = idToMeta[i];
+			if (m && m.visual && m.visual.shape && !shapeToAid.has(m.visual.shape)) {
+				shapeToAid.set(m.visual.shape, i);
+			}
+		}
+
 		const addProp = (aid, shapeKey, wx, wy, wz, yaw) => {
 			const curIdx = seedIdx++;
 			if (wx < originX || wx >= x1 || wz < originZ || wz >= z1) return;
 
+			const resolvedAid = shapeToAid.get(shapeKey) || aid;
 			const geo = this.preloader.geometries.get(`geom_${shapeKey}`) || this.preloader.geometries.get('geom_limb_box');
-			const mat = this.preloader.getArchetypeMaterial(aid);
+			const mat = this.preloader.getArchetypeMaterial(resolvedAid);
 			const holder = new THREE.Group();
 			holder.position.set(wx - originX, wy, wz - originZ);
 			holder.rotation.y = yaw;
@@ -1445,6 +1479,7 @@ export class WorldClient {
 			seedGroup.add(holder);
 			seedMeshes.set(curIdx, holder);
 		};
+
 
 		for (let rx = rxMin; rx <= rxMax; rx++) {
 			for (let rz = rzMin; rz <= rzMax; rz++) {
@@ -1677,7 +1712,8 @@ export class WorldClient {
 		let floraInst = null;
 		if (floraMatrices.length > 0) {
 			const geo = this.preloader.geometries.get('geom_tree_conifer');
-			const mat = this.preloader.getArchetypeMaterial(4);
+			const floraAid = this.preloader.schema.keyToId.get('flora_ash_pine') || 1000;
+			const mat = this.preloader.getArchetypeMaterial(floraAid);
 			floraInst = new THREE.InstancedMesh(geo, mat, floraMatrices.length);
 			for (let i = 0; i !== floraMatrices.length; i++) {
 				floraInst.setMatrixAt(i, floraMatrices[i]);
@@ -1690,7 +1726,8 @@ export class WorldClient {
 		let mineralInst = null;
 		if (mineralMatrices.length > 0) {
 			const geo = this.preloader.geometries.get('geom_boulder_ore');
-			const mat = this.preloader.getArchetypeMaterial(5);
+			const mineralAid = this.preloader.schema.keyToId.get('mineral_iron_vein') || 1050;
+			const mat = this.preloader.getArchetypeMaterial(mineralAid);
 			mineralInst = new THREE.InstancedMesh(geo, mat, mineralMatrices.length);
 			for (let i = 0; i !== mineralMatrices.length; i++) {
 				mineralInst.setMatrixAt(i, mineralMatrices[i]);
@@ -1700,8 +1737,109 @@ export class WorldClient {
 			this.worldRoot.add(mineralInst);
 		}
 
+
 		return { floraInst, mineralInst, objects };
 	}
+
+	enterBuildingInterior(rx, rz, bIdx, b, useOffset = true) {
+		this.clearActiveInterior();
+		const iw = Math.max(1.4, b.halfW - 0.16);
+		const id = Math.max(1.4, b.halfD - 0.16);
+		const ih = Math.max(2.2, (b.height || 3.2) - 0.12);
+		const anchorX = useOffset ? ((rx * 64 + bIdx) * 256.0) : b.x;
+		const anchorY = useOffset ? 2000.0 : (b.y + 0.14);
+		const anchorZ = useOffset ? ((rz * 64) * 256.0) : b.z;
+		const roomYaw = useOffset ? 0.0 : b.yaw;
+
+		this.activeInterior = { rx, rz, bIdx, b, useOffset, anchorX, anchorY, anchorZ, roomYaw, iw, id, ih };
+
+		const group = new THREE.Group();
+		group.name = 'ActiveInteriorRoom';
+		group.position.set(anchorX - this.floatingOrigin[0], anchorY - this.floatingOrigin[1], anchorZ - this.floatingOrigin[2]);
+		group.rotation.y = roomYaw;
+
+
+		const floorMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.85 });
+		const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9bca6, roughness: 0.90 });
+		const trimMat = new THREE.MeshStandardMaterial({ color: 0x4a3321, roughness: 0.80 });
+		const ceilMat = new THREE.MeshStandardMaterial({ color: 0x573c26, roughness: 0.88 });
+
+		// Floor & Ceiling
+		const floor = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, 0.16, id * 2.0), floorMat);
+		floor.position.y = -0.08;
+		floor.receiveShadow = true;
+		group.add(floor);
+
+		const ceil = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.05, 0.16, id * 2.05), ceilMat);
+		ceil.position.y = ih + 0.08;
+		group.add(ceil);
+
+		// 4 Interior Walls
+		const wallBack = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, ih, 0.14), wallMat);
+		wallBack.position.set(0, ih * 0.5, id);
+		group.add(wallBack);
+
+		const wallFront = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, ih, 0.14), wallMat);
+		wallFront.position.set(0, ih * 0.5, -id);
+		group.add(wallFront);
+
+		const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, ih, id * 2.0), wallMat);
+		wallLeft.position.set(-iw, ih * 0.5, 0);
+		group.add(wallLeft);
+
+		const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, ih, id * 2.0), wallMat);
+		wallRight.position.set(iw, ih * 0.5, 0);
+		group.add(wallRight);
+
+		// Exit Doorframe & Threshold Mat at -id
+		const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.05, 0.18), trimMat);
+		doorPanel.position.set(0, 1.025, -id + 0.03);
+		group.add(doorPanel);
+
+		// Warm Candle / Hearth Light
+		const hearthLight = new THREE.PointLight(0xffb469, 2.4, Math.max(iw, id) * 3.2, 1.4);
+		hearthLight.position.set(0, ih * 0.72, 0);
+		group.add(hearthLight);
+
+		// Helper to place furniture inside room bounds
+		const placeProp = (geomKey, aidKey, lx, lz, lyaw = 0) => {
+			if (Math.abs(lx) > iw - 0.45 || Math.abs(lz) > id - 0.45) return;
+			const geo = this.preloader.geometries.get(geomKey);
+			if (!geo) return;
+			const aid = this.preloader.schema.keyToId.get(aidKey) || 4500;
+			const mat = this.preloader.getArchetypeMaterial(aid);
+			const m = new THREE.Mesh(geo, mat);
+			m.position.set(lx, 0.0, lz);
+			m.rotation.y = lyaw;
+			m.castShadow = true;
+			m.receiveShadow = true;
+			group.add(m);
+		};
+
+		// Furnishings sized to fit realistically inside the room
+		placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, 0.0, 0.0);
+		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI);
+		placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.72, id - 1.15, 0.0);
+		if (iw >= 3.6) {
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.72, id - 1.15, 0.0);
+		}
+		placeProp('geom_table', 'prop_oak_table', 0.35, -0.15, 0.0);
+		placeProp('geom_wooden_chair', 'prop_wooden_chair', -0.45, -0.15, Math.PI * 0.5);
+		placeProp('geom_wooden_chair', 'prop_wooden_chair', 1.15, -0.15, -Math.PI * 0.5);
+		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.30, -0.45, -Math.PI * 0.5);
+
+		this._interiorGroup = group;
+		this.scene.add(group);
+	}
+
+	clearActiveInterior() {
+		if (this._interiorGroup) {
+			this.scene.remove(this._interiorGroup);
+			this._interiorGroup = null;
+		}
+		this.activeInterior = null;
+	}
+
 
 	_unloadChunk(key) {
 		const chunk = this.chunks.get(key);

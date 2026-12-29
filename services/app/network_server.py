@@ -22,7 +22,8 @@ INTERACT_BODY = struct.Struct(LE + "BIiiH")
 CONTAINER_BODY = struct.Struct(LE + "BIIB")
 
 # SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffI")
-SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffIf")
+SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffIfHff")
+
 
 LIMB_REC_STRUCT = struct.Struct(LE + "ffBI")
 
@@ -113,8 +114,11 @@ class NetworkServer:
 		)
 		parent = int(self.entities.parent_container[idx])
 		age_val = float(self.entities.age[idx])
+		seed_u16 = int(self.entities.seed_obj_idx[idx]) & 0xFFFF
+		hx = float(self.entities.home_x[idx])
+		hz = float(self.entities.home_z[idx])
 
-		buf.extend(SPAWN_REC_BASE.pack(handle, aid, fac, flags, px, py, pz, qx, qy, qz, qw, parent, age_val))
+		buf.extend(SPAWN_REC_BASE.pack(handle, aid, fac, flags, px, py, pz, qx, qy, qz, qw, parent, age_val, seed_u16, hx, hz))
 
 		scount = int(self.entities.schema.socket_count[aid])
 		buf.append(scount & 0xFF)
@@ -125,6 +129,7 @@ class NetworkServer:
 				int(self.entities.limb_flags[idx, s]),
 				int(self.entities.equipped_entity[idx, s])
 			))
+
 
 	def _pack_entity_delta(self, buf: bytearray, idx: int, mask: int) -> None:
 		handle = self.entities.make_handle(idx)

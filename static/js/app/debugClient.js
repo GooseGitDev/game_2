@@ -38,6 +38,10 @@ export class DebugClient {
 		this._axesPool = [];
 		this._raycaster = new THREE.Raycaster();
 
+		this.showFamilyWires = false;
+		this._familyLines = null;
+
+
 		this.panelEl = null;
 		this.telemetryEl = null;
 		this.inspectorEl = null;
@@ -141,6 +145,25 @@ export class DebugClient {
 			this.showInspector = v;
 			if (!v && this.inspectorEl) this.inspectorEl.style.display = 'none';
 		}));
+
+		btnRow.appendChild(makeToggle('Family Wires', () => this.showFamilyWires, (v) => {
+			this.showFamilyWires = v;
+			if (this._familyLines) this._familyLines.visible = v;
+		}));
+
+		const intBtn = makeToggle('Interior: Sky Cell', () => this.game.world.useOffsetInteriors !== false, (v) => {
+			this.game.world.useOffsetInteriors = v;
+			intBtn.textContent = v ? 'Interior: Sky Cell' : 'Interior: In-Place';
+			const cur = this.game.world.activeInterior;
+			if (cur) {
+				this.game.world.enterBuildingInterior(cur.rx, cur.rz, cur.bIdx, cur.b, v);
+				const packedIdx = (cur.bIdx & 0x7FFF) | (v ? 0x8000 : 0);
+				this.game.network.sendInteract(4, CONFIG.NULL_ENTITY, cur.rx, cur.rz, packedIdx);
+			}
+		});
+		intBtn.style.gridColumn = 'span 2';
+		btnRow.appendChild(intBtn);
+
 
 		this._camBtn = makeToggle('Cam: 1st [F5]', () => !this.game.isFirstPerson, (v) => {
 			this.game.isFirstPerson = !v;
@@ -395,6 +418,17 @@ export class DebugClient {
 		const wy0 = origin.y + world.floatingOrigin[1];
 		const wz0 = origin.z + world.floatingOrigin[2];
 
+		if (world.activeInterior) {
+			const room = world.activeInterior;
+			const exitX = room.anchorX - Math.sin(room.roomYaw) * room.id;
+			const exitZ = room.anchorZ - Math.cos(room.roomYaw) * room.id;
+			if (3.5 >= Math.hypot(wx0 - exitX, wz0 - exitZ)) {
+				this.inspectorEl.textContent = `[EXIT DOOR] ${room.useOffset ? 'Sky Cell' : 'In-Place'} Interior\nPress [E] to Step Outside`;
+				this.inspectorEl.style.display = 'block';
+				return;
+			}
+		}
+
 		let bestEntity = null;
 		let bestEntDist = 35.0;
 		for (let idx = 1; idx !== ent.highWaterMark; idx++) {
@@ -427,22 +461,28 @@ export class DebugClient {
 			const h = ent.getHandle(bestEntity);
 			const f = ent.flags[bestEntity];
 			const isPlayer = (f & CONFIG.FLAG_PLAYER_OWNED) !== 0;
-			const isHumanoid = (aid === 1 || aid === 10 || aid === 11 || aid === 12);
+			const isHumanoid = Boolean(meta && Array.isArray(meta.taxonomy) && meta.taxonomy.includes('humanoid'));
 			const facId = ent.factionId[bestEntity];
 			const facNames = { 0: 'Neutral', 1: 'Imperial', 2: 'Outlaw', 3: 'Wild Fauna', 4: 'Xeno' };
 			const facLabel = facNames[facId] || `Faction #${facId}`;
 			const nameSeed = ent.seedObjIdx[bestEntity] || h;
+			const hx = ent.homeX ? ent.homeX[bestEntity] : 0;
+			const hz = ent.homeZ ? ent.homeZ[bestEntity] : 0;
 			const displayName = isPlayer
 				? `Player (${meta ? meta.name : 'Hero'})`
-				: (isHumanoid ? generateProceduralNpcName(nameSeed, aid) : (meta ? meta.name : 'Creature'));
-			const roleTag = isPlayer ? '[PLAYER]' : (isHumanoid ? `[${meta ? meta.name : 'Citizen'}]` : '[CREATURE]');
+				: (isHumanoid ? generateProceduralNpcName(nameSeed, aid, hx, hz) : (meta ? meta.name : 'Creature'));
 			const ageVal = ent.age ? ent.age[bestEntity] : 26.0;
+			const stage = 3.0 > ageVal ? 'Infant' : (13.0 > ageVal ? 'Child' : (19.0 > ageVal ? 'Teen' : (ageVal > 55.0 ? 'Elder' : 'Adult')));
+			const roleTag = isPlayer ? '[PLAYER]' : (isHumanoid ? `[${stage}]` : '[CREATURE]');
 			const ex = ent.pos[bestEntity * 3];
 			const ey = ent.pos[bestEntity * 3 + 1];
 			const ez = ent.pos[bestEntity * 3 + 2];
+			const hasHome = isHumanoid && !isPlayer && (Math.abs(hx) > 0.1 || Math.abs(hz) > 0.1);
+			const homeDist = hasHome ? Math.hypot(ex - hx, ez - hz) : 0;
+			const surname = displayName.split(' ')[1] || '';
 			this.inspectorEl.textContent = [
 				`${displayName} ${roleTag}${isHumanoid ? ` | Age: ${ageVal.toFixed(1)}y` : ''}`,
-				`Faction: ${facLabel} | Archetype: #${aid} | Dist: ${bestEntDist.toFixed(1)}m`,
+				hasHome ? `Family: ${surname} Household | Home: ${homeDist.toFixed(1)}m away` : `Faction: ${facLabel} | Archetype: #${aid} | Dist: ${bestEntDist.toFixed(1)}m`,
 				`Pos: (${ex.toFixed(1)}, ${ey.toFixed(1)}, ${ez.toFixed(1)}) | NetID: ${h}`
 			].join('\n');
 			this.inspectorEl.style.display = 'block';
@@ -450,12 +490,23 @@ export class DebugClient {
 		}
 		this._lastInspectedIdx = 0;
 
-
 		const rx = Math.floor(wx0 / 1536.0);
 		const rz = Math.floor(wz0 / 1536.0);
 		const s = world.getSettlementAtRegion(rx, rz);
 		if (s) {
 			const layout = world.getSettlementLayout(s);
+			for (let bIdx = 0; bIdx < layout.buildings.length; bIdx++) {
+				const b = layout.buildings[bIdx];
+				const doorX = b.x - Math.sin(b.yaw) * b.halfD;
+				const doorZ = b.z - Math.cos(b.yaw) * b.halfD;
+				if (3.5 >= Math.hypot(wx0 - doorX, wz0 - doorZ)) {
+					const meta = this.game.schema.idToMeta[b.aid];
+					this.inspectorEl.textContent = `[DOOR] ${meta ? meta.name : b.shape}\nPress [E] to Enter Interior`;
+					this.inspectorEl.style.display = 'block';
+					return;
+				}
+			}
+
 			let bestObj = null;
 			let bestObjDist = 45.0;
 
@@ -500,6 +551,90 @@ export class DebugClient {
 		this.inspectorEl.style.display = 'none';
 	}
 
+	_updateFamilyWires() {
+		if (!this.showFamilyWires) {
+			if (this._familyLines) this._familyLines.visible = false;
+			return;
+		}
+		const ent = this.game.entities;
+		const world = this.game.world;
+		const positions = [];
+		const colors = [];
+		const households = new Map();
+		const tmpA = new THREE.Vector3();
+		const tmpB = new THREE.Vector3();
+		const tmpColor = new THREE.Color();
+
+		for (let idx = 1; idx !== ent.highWaterMark; idx++) {
+			const f = ent.flags[idx];
+			if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_AI_AGENT) === 0) continue;
+			const aid = ent.archetypeId[idx];
+			const meta = this.game.schema.idToMeta[aid];
+			if (!meta || !Array.isArray(meta.taxonomy) || !meta.taxonomy.includes('humanoid')) continue;
+			const hx = ent.homeX ? ent.homeX[idx] : 0;
+			const hz = ent.homeZ ? ent.homeZ[idx] : 0;
+			if (0.1 >= Math.abs(hx) && 0.1 >= Math.abs(hz)) continue;
+
+			const key = `${Math.round(hx * 10)}_${Math.round(hz * 10)}`;
+			if (!households.has(key)) households.set(key, []);
+			households.get(key).push(idx);
+		}
+
+		for (const [key, members] of households.entries()) {
+			let hash = 2166136261;
+			for (let c = 0; c < key.length; c++) {
+				hash ^= key.charCodeAt(c);
+				hash = Math.imul(hash, 16777619) >>> 0;
+			}
+			const hue = ((hash % 360) / 360.0);
+			tmpColor.setHSL(hue, 0.88, 0.58);
+
+			const firstIdx = members[0];
+			const hx = ent.homeX[firstIdx];
+			const hz = ent.homeZ[firstIdx];
+			const hy = world.sampleHeightExact(hx, hz) + 1.25;
+			world.worldToLocal(hx, hy, hz, tmpB);
+
+			// Vertical beacon line at household front door
+			positions.push(tmpB.x, tmpB.y - 1.25, tmpB.z, tmpB.x, tmpB.y + 1.4, tmpB.z);
+			colors.push(tmpColor.r, tmpColor.g, tmpColor.b, tmpColor.r, tmpColor.g, tmpColor.b);
+
+			for (let m = 0; m < members.length; m++) {
+				const idx = members[m];
+				const p3 = idx * 3;
+				const halfH = ent.bounds[idx * 2 + 1] || 0.9;
+				world.worldToLocal(ent.pos[p3], ent.pos[p3 + 1] + halfH * 1.15, ent.pos[p3 + 2], tmpA);
+
+				// Wire from resident chest -> household front door
+				positions.push(tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z);
+				colors.push(tmpColor.r, tmpColor.g, tmpColor.b, tmpColor.r, tmpColor.g, tmpColor.b);
+
+				// Wires linking relatives of the same family directly to each other
+				for (let n = m + 1; n < members.length; n++) {
+					const relIdx = members[n];
+					const rp3 = relIdx * 3;
+					const rHalfH = ent.bounds[relIdx * 2 + 1] || 0.9;
+					const relPt = new THREE.Vector3();
+					world.worldToLocal(ent.pos[rp3], ent.pos[rp3 + 1] + rHalfH * 1.15, ent.pos[rp3 + 2], relPt);
+					positions.push(tmpA.x, tmpA.y, tmpA.z, relPt.x, relPt.y, relPt.z);
+					colors.push(1.0, 1.0, 1.0, tmpColor.r, tmpColor.g, tmpColor.b);
+				}
+			}
+		}
+
+		if (!this._familyLines) {
+			const geo = new THREE.BufferGeometry();
+			const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
+			this._familyLines = new THREE.LineSegments(geo, mat);
+			this._familyLines.frustumCulled = false;
+			this.gizmoGroup.add(this._familyLines);
+		}
+		this._familyLines.visible = true;
+		this._familyLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+		this._familyLines.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+		this._familyLines.geometry.computeBoundingSphere();
+	}
+
 	_updateGizmos() {
 		const world = this.game.world;
 		const ent = this.game.entities;
@@ -536,15 +671,16 @@ export class DebugClient {
 					const rad = ent.bounds[idx * 2];
 					const hh = ent.bounds[idx * 2 + 1];
 					const isHorizontal = (f & (CONFIG.FLAG_DEAD | CONFIG.FLAG_SLEEPER | CONFIG.FLAG_PRONE)) !== 0;
+					const yaw = ent.yawPitch[idx * 2];
 					mesh.visible = true;
 					mesh.rotation.set(0, 0, 0);
 					if (isHorizontal) {
-						const yaw = ent.yawPitch[idx * 2];
 						mesh.rotation.y = yaw;
 						mesh.rotateX(-Math.PI * 0.5);
 						mesh.position.set(lx, ly + rad, lz);
 						mesh.scale.set(rad * 2.0, 1.75, rad * 2.0);
 					} else {
+						mesh.rotation.y = yaw;
 						mesh.position.set(lx, ly + hh, lz);
 						mesh.scale.set(rad * 2.0, hh * 2.0, rad * 2.0);
 					}
@@ -586,7 +722,6 @@ export class DebugClient {
 					const wm = this._acquireBoxWire(boxUsed++, 0x88c0d0);
 					const wh = w.shape === 'stone_wall' ? 2.95 : 1.05;
 					wm.visible = true;
-
 					wm.position.set(w.x - world.floatingOrigin[0], w.y + wh * 0.5 - world.floatingOrigin[1], w.z - world.floatingOrigin[2]);
 					wm.rotation.set(0, w.yaw, 0);
 					wm.scale.set(w.halfW * 2.0, wh, w.halfD * 2.0);
@@ -606,7 +741,10 @@ export class DebugClient {
 		for (let i = capUsed; i !== this._capsulePool.length; i++) this._capsulePool[i].visible = false;
 		for (let i = boxUsed; i !== this._boxWirePool.length; i++) this._boxWirePool[i].visible = false;
 		for (let i = axesUsed; i !== this._axesPool.length; i++) this._axesPool[i].visible = false;
+
+		this._updateFamilyWires();
 	}
+
 
 	_acquireCapsuleMesh(slot) {
 		while (slot >= this._capsulePool.length) {

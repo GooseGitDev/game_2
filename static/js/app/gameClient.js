@@ -210,12 +210,47 @@ export class GameClient {
 		this.freeCamPos[1] += (fwdY * frame.moveY + vert) * speed * dt;
 		this.freeCamPos[2] += (fwdZ * frame.moveY + rightZ * frame.moveX) * speed * dt;
 	}
-
 	_triggerForwardInteract(localIdx, yaw, pitch) {
 		const p3 = localIdx * 3;
 		const ox = this.entities.pos[p3];
 		const oy = this.entities.pos[p3 + 1] + this.entities.bounds[localIdx * 2 + 1] * 1.5;
 		const oz = this.entities.pos[p3 + 2];
+
+		// 1. Check active interior exit door
+		if (this.world.activeInterior) {
+			const room = this.world.activeInterior;
+			const rSin = Math.sin(room.roomYaw);
+			const rCos = Math.cos(room.roomYaw);
+			const exitX = room.anchorX - rSin * room.id;
+			const exitZ = room.anchorZ - rCos * room.id;
+			if (3.4 >= Math.hypot(ox - exitX, oz - exitZ)) {
+				this.world.clearActiveInterior();
+				this.network.sendInteract(4, CONFIG.NULL_ENTITY, room.rx, room.rz, 0x7FFF);
+				return;
+			}
+		}
+
+		// 2. Check exterior building front doors
+		const rx = Math.floor(ox / 1536.0);
+		const rz = Math.floor(oz / 1536.0);
+		const s = this.world.getSettlementAtRegion(rx, rz);
+		if (s && !this.world.activeInterior) {
+			const layout = this.world.getSettlementLayout(s);
+			for (let bIdx = 0; bIdx < layout.buildings.length; bIdx++) {
+				const b = layout.buildings[bIdx];
+				const sinB = Math.sin(b.yaw);
+				const cosB = Math.cos(b.yaw);
+				const doorX = b.x - sinB * b.halfD;
+				const doorZ = b.z - cosB * b.halfD;
+				if (3.2 >= Math.hypot(ox - doorX, oz - doorZ)) {
+					const useOffset = this.world.useOffsetInteriors !== false;
+					this.world.enterBuildingInterior(rx, rz, bIdx, b, useOffset);
+					const packedIdx = (bIdx & 0x7FFF) | (useOffset ? 0x8000 : 0);
+					this.network.sendInteract(4, CONFIG.NULL_ENTITY, rx, rz, packedIdx);
+					return;
+				}
+			}
+		}
 
 		const cosP = Math.cos(pitch);
 		const dx = -Math.sin(yaw) * cosP;
@@ -275,6 +310,7 @@ export class GameClient {
 			this.network.sendInteract(1, CONFIG.NULL_ENTITY, cx, cz, bestObjIdx);
 		}
 	}
+
 }
 
 

@@ -234,9 +234,8 @@ export class NetworkClient {
 		if (view.byteLength < 7) return;
 		const count = view.getUint16(5, true);
 		let off = 7;
-
 		for (let i = 0; i < count; i++) {
-			if (off + 60 > view.byteLength) break;
+			if (off + 70 > view.byteLength) break;
 
 			const handle = view.getUint32(off, true);
 			const aid = view.getUint16(off + 4, true);
@@ -251,7 +250,10 @@ export class NetworkClient {
 			const qw = view.getFloat32(off + 48, true);
 			const parent = view.getUint32(off + 52, true);
 			const ageVal = view.getFloat32(off + 56, true);
-			off += 60;
+			const nameSeed = view.getUint16(off + 60, true);
+			const homeX = view.getFloat32(off + 62, true);
+			const homeZ = view.getFloat32(off + 66, true);
+			off += 70;
 
 			const idx = this.entities.spawnWithHandle(handle, aid, px, py, pz, 0, fac, flags);
 			if (idx !== 0) {
@@ -260,7 +262,13 @@ export class NetworkClient {
 				if (this.entities.age) {
 					this.entities.age[idx] = ageVal > 0 ? ageVal : 26.0;
 				}
-				if (this.entities.seedObjIdx[idx] === 0) {
+				if (this.entities.homeX) {
+					this.entities.homeX[idx] = homeX;
+					this.entities.homeZ[idx] = homeZ;
+				}
+				if (nameSeed !== 0) {
+					this.entities.seedObjIdx[idx] = nameSeed;
+				} else if (this.entities.seedObjIdx[idx] === 0) {
 					const sx = Math.round(px) | 0;
 					const sz = Math.round(pz) | 0;
 					let h = (Math.imul(sx, 374761393) + Math.imul(sz, 668265263) + Math.imul(aid, 1442695041)) >>> 0;
@@ -273,6 +281,7 @@ export class NetworkClient {
 				this.entities.rot[q4 + 2] = qz;
 				this.entities.rot[q4 + 3] = qw;
 			}
+
 
 			const scount = view.getUint8(off);
 			off += 1;

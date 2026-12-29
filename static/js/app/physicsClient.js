@@ -245,15 +245,35 @@ export class PhysicsClient {
 		let nextY = oldY + vy * dt;
 		let nextZ = this.entities.pos[p3 + 2] + vz * dt;
 
+		const rad = this.entities.bounds[y2] || 0.34;
 		let surfY = -9999.0;
-		if (this.world.resolveSettlementCollisions) {
-			const resolved = this.world.resolveSettlementCollisions(nextX, oldY, nextZ, this.entities.bounds[y2] || 0.34);
-			nextX = resolved[0];
-			nextZ = resolved[1];
-			surfY = resolved[2];
+		let groundY = 0.0;
+
+		if (this.world.activeInterior) {
+			const room = this.world.activeInterior;
+			const cosR = Math.cos(room.roomYaw);
+			const sinR = Math.sin(room.roomYaw);
+			const relX = nextX - room.anchorX;
+			const relZ = nextZ - room.anchorZ;
+			let lx = relX * cosR - relZ * sinR;
+			let lz = relX * sinR + relZ * cosR;
+			const limW = Math.max(0.5, room.iw - rad);
+			const limD = Math.max(0.5, room.id - rad);
+			lx = Math.max(-limW, Math.min(limW, lx));
+			lz = Math.max(-limD, Math.min(limD, lz));
+			nextX = room.anchorX + (lx * cosR + lz * sinR);
+			nextZ = room.anchorZ + (-lx * sinR + lz * cosR);
+			groundY = room.anchorY;
+		} else {
+			if (this.world.resolveSettlementCollisions) {
+				const resolved = this.world.resolveSettlementCollisions(nextX, oldY, nextZ, rad);
+				nextX = resolved[0];
+				nextZ = resolved[1];
+				surfY = resolved[2];
+			}
+			groundY = Math.max(this.world.sampleHeightExact(nextX, nextZ), surfY);
 		}
 
-		const groundY = Math.max(this.world.sampleHeightExact(nextX, nextZ), surfY);
 		if (groundY >= nextY) {
 			nextY = groundY;
 			vy = 0.0;
@@ -265,6 +285,7 @@ export class PhysicsClient {
 		} else {
 			f &= ~CONFIG.FLAG_GROUNDED;
 		}
+
 
 		this.entities.pos[p3] = nextX;
 		this.entities.pos[p3 + 1] = nextY;
