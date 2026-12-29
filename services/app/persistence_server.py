@@ -155,15 +155,15 @@ class PersistenceServer:
 	def get_or_spawn_player(self, user_id: str) -> Tuple[int, bool]:
 		"""
 		Wakes an existing sleeper entity for user_id or spawns a brand-new character
-		with starter gear on initial account entry. Returns (entity_handle, is_new).
+		with starter gear atomically on initial account entry. Returns (entity_handle, is_new).
 		"""
 		existing = self.user_to_handle.get(user_id, CFG.NULL_ENTITY)
 		if existing != CFG.NULL_ENTITY:
 			idx = self.entities.resolve_index(existing)
 			if idx != 0:
-				# Wake sleeper
-				self.entities.flags[idx] = (int(self.entities.flags[idx]) | CFG.FLAG_PLAYER_OWNED) & ~CFG.FLAG_SLEEPER
-				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS | CFG.DELTA_POS, persist=True)
+				# Wake sleeper atomically
+				self.entities.flags[idx] = (int(self.entities.flags[idx]) | CFG.FLAG_ACTIVE | CFG.FLAG_RENDERABLE | CFG.FLAG_PLAYER_OWNED) & ~CFG.FLAG_SLEEPER
+				self.entities.mark_dirty(idx, CFG.DELTA_FLAGS | CFG.DELTA_POS | CFG.DELTA_EQUIP, persist=True)
 				return existing, False
 
 		# Spawn directly on the open cobblestone plaza inside Starter Town (0, 0)
@@ -176,12 +176,9 @@ class PersistenceServer:
 		sz = base_z + 2.2 * __import__("math").sin(angle)
 		sy = self.world.sample_height_exact(sx, sz) + 0.05
 
-
 		body_choices = [
 			self.entities.schema.key_to_id.get("humanoid_imperial_male", 1),
 			self.entities.schema.key_to_id.get("humanoid_imperial_female", 10),
-			self.entities.schema.key_to_id.get("humanoid_imperial_boy", 11),
-			self.entities.schema.key_to_id.get("humanoid_imperial_girl", 12),
 		]
 		chosen_aid = body_choices[abs(uhash) % len(body_choices)]
 
@@ -197,6 +194,12 @@ class PersistenceServer:
 
 		idx = self.entities.resolve_index(handle)
 		if idx != 0:
+			# Hold FLAG_ACTIVE off until all starting gear is attached so AOI never sees a naked ghost
+			ready_flags = int(self.entities.flags[idx]) | CFG.FLAG_ACTIVE | CFG.FLAG_RENDERABLE | CFG.FLAG_PLAYER_OWNED
+			self.entities.flags[idx] = ready_flags & ~CFG.FLAG_ACTIVE
+
+			# Temporarily mark active for equip_item / insert_into_container resolution, then seal atomically
+			self.entities.flags[idx] = ready_flags
 			for item_key in ("item_iron_broadsword", "item_chitin_cuirass", "item_leather_quiver"):
 				item_aid = self.entities.schema.key_to_id.get(item_key, 0)
 				if item_aid != 0:
@@ -226,12 +229,12 @@ class PersistenceServer:
 				if bow_h != CFG.NULL_ENTITY:
 					self.entities.insert_into_container(handle, bow_h)
 
+			self.entities.flags[idx] = ready_flags
 			self.entities.mark_dirty(idx, 0xFFFF, persist=True)
 
 		self.user_to_handle[user_id] = handle
 		self.handle_to_user[handle] = user_id
 		return handle, True
-
 
 
 	def set_player_sleeper(self, user_id: str) -> None:

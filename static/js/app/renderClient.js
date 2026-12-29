@@ -120,6 +120,7 @@ export class RenderClient {
 				this.rigs.set(idx, rig);
 				this.scene.add(rig.root);
 			}
+			rig.root.visible = true;
 
 			const blendRate = Math.min(1.0, dt * 6.5);
 			const targetProne = (f & (CONFIG.FLAG_DEAD | CONFIG.FLAG_SLEEPER | CONFIG.FLAG_PRONE)) !== 0 ? 1.0 : 0.0;
@@ -359,11 +360,36 @@ export class RenderClient {
 		const vx = this.entities.vel[p3];
 		const vz = this.entities.vel[p3 + 2];
 		const bodyYaw = this.entities.yawPitch[idx * 2];
+
+		// Track angular turning rate (rad/s) for turn-in-place foot pivot steps
+		if (rig.prevBodyYaw === undefined) {
+			rig.prevBodyYaw = bodyYaw;
+			rig.turnRateSmoothed = 0.0;
+			rig.pivotPhase = 0.0;
+		}
+		let dYaw = bodyYaw - rig.prevBodyYaw;
+		while (dYaw > Math.PI) dYaw -= Math.PI * 2.0;
+		while (-Math.PI > dYaw) dYaw += Math.PI * 2.0;
+		rig.prevBodyYaw = bodyYaw;
+
+		const rawTurnRate = dt > 0.0001 ? (dYaw / dt) : 0.0;
+		rig.turnRateSmoothed += (rawTurnRate - rig.turnRateSmoothed) * Math.min(1.0, dt * 12.0);
+		const absTurnRate = Math.abs(rig.turnRateSmoothed);
+
 		const sinY = Math.sin(bodyYaw);
 		const cosY = Math.cos(bodyYaw);
 		const fwdVel = vx * (-sinY) + vz * (-cosY);
 		const strafeVel = vx * cosY + vz * (-sinY);
 		const horizSpeed = Math.hypot(vx, vz);
+
+		// Blend turn-in-place stepping when rotating while stationary
+		const isTurningInPlace = 0.25 >= horizSpeed && absTurnRate > 0.18 && 0.5 > rig.proneBlend;
+		const turnStepAmp = isTurningInPlace ? Math.min(0.42, absTurnRate * 0.11) : 0.0;
+		if (turnStepAmp > 0.01) {
+			rig.pivotPhase += dt * Math.max(7.5, Math.min(15.0, absTurnRate * 4.2));
+		} else {
+			rig.pivotPhase = 0.0;
+		}
 
 		const isSprinting = fwdVel > 6.5 && 0.3 > rig.crouchBlend && 0.3 > rig.proneBlend && 0.1 > rig.bowDrawBlend;
 		const cadence = isSprinting ? 13.5 : (rig.proneBlend > 0.5 ? 6.5 : 8.8);
@@ -375,7 +401,6 @@ export class RenderClient {
 		const rawAge = this.entities.age ? this.entities.age[idx] : 26.0;
 		const ageYears = (Number.isFinite(rawAge) && rawAge > 0) ? rawAge : 26.0;
 		const morph = isHumanoid18 ? computeAgeMorph(ageYears) : null;
-
 
 		if (morph) {
 			const baseR = this.schema.radius[aid] || 0.34;
@@ -420,7 +445,7 @@ export class RenderClient {
 
 			if (!isDeadOrSleeper) {
 				if (isHumanoid18) {
-					this._poseHumanJoint(s, pivot, rig, phase, strideAmp, dirSign, strafeVel, isSprinting, isHitReact, headRelYaw, morph);
+					this._poseHumanJoint(s, pivot, rig, phase, strideAmp, dirSign, strafeVel, isSprinting, isHitReact, headRelYaw, morph, turnStepAmp);
 				} else {
 					const sideSign = (s % 2 === 0) ? 1.0 : -1.0;
 					const sflags = this.schema.socketFlags[sBase + s];
@@ -446,10 +471,17 @@ export class RenderClient {
 					if (eqIdx !== 0) {
 						const eqAid = this.entities.archetypeId[eqIdx];
 						const eqMeta = this.schema.idToMeta[eqAid] || {};
-						const eqShape = `geom_${(eqMeta.visual && eqMeta.visual.shape) || 'limb_box'}`;
+						const rawShape = (eqMeta.visual && eqMeta.visual.shape) || 'limb_box';
+						const eqShape = `geom_${rawShape}`;
 						const eqGeo = this.preloader.geometries.get(eqShape) || this.preloader.geometries.get('geom_limb_box');
 						const eqMat = this.preloader.getArchetypeMaterial(eqAid);
 						const eqMesh = new THREE.Mesh(eqGeo, eqMat);
+						if (rawShape === 'sword' || rawShape === 'weapon_sword' || eqAid === 6) {
+							eqMesh.rotation.z = Math.PI * 0.5;
+							eqMesh.position.set(-0.09, -0.045, 0.04);
+						}
+
+
 						if (isHead && hideHeadForFirstPerson) {
 							eqMesh.visible = false;
 						}
@@ -460,10 +492,11 @@ export class RenderClient {
 			} else if (rig.equipMeshes[s] && isHead) {
 				rig.equipMeshes[s].visible = !hideHeadForFirstPerson;
 			}
+
 		}
 	}
 
-	_poseHumanJoint(s, pivot, rig, phase, strideAmp, dirSign, strafeVel, isSprinting, isHitReact, headRelYaw, morph = null) {
+	_poseHumanJoint(s, pivot, rig, phase, strideAmp, dirSign, strafeVel, isSprinting, isHitReact, headRelYaw, morph = null, turnStepAmp = 0.0) {
 		const cb = rig.crouchBlend;
 		const pb = rig.proneBlend;
 		const ab = rig.airBlend;
@@ -476,21 +509,29 @@ export class RenderClient {
 		const strafeSign = Math.max(-1.0, Math.min(1.0, strafeVel * 0.25));
 		const strafeSwing = Math.cos(phase) * Math.min(0.42, Math.abs(strafeVel) * 0.08);
 
+		// Turn-in-place alternating step lift & ankle counter-twist
+		const turnDir = Math.max(-1.0, Math.min(1.0, (rig.turnRateSmoothed || 0.0) * 0.35));
+		const pPhase = rig.pivotPhase || 0.0;
+		const liftL = Math.max(0.0, Math.sin(pPhase)) * turnStepAmp;
+		const liftR = Math.max(0.0, Math.sin(pPhase + Math.PI)) * turnStepAmp;
+		const twistL = Math.cos(pPhase) * turnStepAmp * 0.55 * turnDir;
+		const twistR = Math.cos(pPhase + Math.PI) * turnStepAmp * 0.55 * turnDir;
+
 		// Spine, Neck & Head (0: pelvis, 1: abdomen, 2: chest, 3: neck, 4: head)
 		if (s === 1) {
 			pivot.rotation.x = cb * 0.26 - pb * 0.18 + (isSprinting ? 0.14 : 0.0) - (isHitReact ? 0.22 : 0.0) + stoop * 0.55;
-			pivot.rotation.y = headRelYaw * 0.08 + bd * 0.18;
+			pivot.rotation.y = headRelYaw * 0.08 + bd * 0.18 + turnDir * 0.06;
 			if (rig.swingProgress > 0.0) pivot.rotation.y += Math.sin(rig.swingProgress * Math.PI) * 0.32;
 		} else if (s === 2) {
 			pivot.rotation.x = cb * 0.24 - pb * 0.22 + (isSprinting ? 0.14 : 0.0) - (isHitReact ? 0.20 : 0.0) + stoop * 0.45;
-			pivot.rotation.y = headRelYaw * 0.16 + bd * 0.24;
+			pivot.rotation.y = headRelYaw * 0.16 + bd * 0.24 + turnDir * 0.10;
 			pivot.rotation.z = -strafeSign * 0.06 - headRelYaw * 0.07;
 			if (rig.swingProgress > 0.0) pivot.rotation.y += Math.sin(rig.swingProgress * Math.PI) * 0.35;
 		} else if (s === 3) {
-			pivot.rotation.y = headRelYaw * 0.36 - bd * 0.20;
+			pivot.rotation.y = headRelYaw * 0.36 - bd * 0.20 + turnDir * 0.08;
 			pivot.rotation.x = -cb * 0.35 + pb * 0.65 - stoop * 0.35;
 		} else if (s === 4) {
-			pivot.rotation.y = headRelYaw * 0.40 - bd * 0.22;
+			pivot.rotation.y = headRelYaw * 0.40 - bd * 0.22 + turnDir * 0.10;
 			pivot.rotation.x = -cb * 0.15 + pb * 0.55 - (isHitReact ? 0.30 : 0.0) - stoop * 0.25;
 		}
 
@@ -500,7 +541,7 @@ export class RenderClient {
 				pivot.rotation.x = 1.50 - cb * 0.36;
 				pivot.rotation.z = 0.34;
 			} else {
-				pivot.rotation.x = stand * (-sinR * 0.72 + ab * 0.55) + cb * (0.35 - sinR * 0.4) + pb * (2.35 - sinR * 0.55);
+				pivot.rotation.x = stand * (-sinR * 0.72 + ab * 0.55 + (liftR - liftL) * 0.25) + cb * (0.35 - sinR * 0.4) + pb * (2.35 - sinR * 0.55);
 				pivot.rotation.z = -0.06 - ab * 0.35 - pb * 0.35;
 			}
 		} else if (s === 6) {
@@ -520,7 +561,7 @@ export class RenderClient {
 				pivot.rotation.z = -0.26 - bd * 0.38;
 				pivot.rotation.y = -bd * 0.28;
 			} else {
-				let baseX = stand * (-sinL * 0.72 + ab * 0.55) + cb * (0.35 - sinL * 0.4) + pb * (2.35 - sinL * 0.55);
+				let baseX = stand * (-sinL * 0.72 + ab * 0.55 + (liftL - liftR) * 0.25) + cb * (0.35 - sinL * 0.4) + pb * (2.35 - sinL * 0.55);
 				if (rig.swingProgress > 0.0) {
 					baseX = -1.45 + Math.sin(rig.swingProgress * Math.PI) * 2.85;
 				}
@@ -541,29 +582,33 @@ export class RenderClient {
 		} else if (s === 10) {
 			pivot.rotation.x = rig.swingProgress > 0.0 ? 0.35 : 0.08;
 		}
-
 		// Left Leg (11: thigh_l, 12: shin_l, 13: foot_l)
 		else if (s === 11) {
-			pivot.rotation.x = stand * (sinL * 0.85 - ab * 0.42) + cb * (1.18 + sinL * 0.38) + pb * (0.05 + sinL * 0.22);
-			pivot.rotation.z = strafeSwing;
+			pivot.rotation.x = stand * (sinL * 0.85 - ab * 0.42 + liftL * 0.95) + cb * (1.18 + sinL * 0.38 + liftL * 0.45) + pb * (0.05 + sinL * 0.22);
+			pivot.rotation.y = twistL;
+			pivot.rotation.z = strafeSwing + liftL * 0.12;
 		} else if (s === 12) {
-			const kneeBend = Math.max(0.0, -sinL * 0.95) * (isSprinting ? 1.35 : 1.0);
+			const kneeBend = Math.max(0.0, -sinL * 0.95) * (isSprinting ? 1.35 : 1.0) + liftL * 1.35;
 			pivot.rotation.x = -(stand * (kneeBend + ab * 0.65) + cb * 1.88 + pb * (0.12 + kneeBend * 0.3));
 		} else if (s === 13) {
-			pivot.rotation.x = cb * 0.68 - pb * 0.85 + ab * 0.25;
+			pivot.rotation.x = cb * 0.68 - pb * 0.85 + ab * 0.25 + liftL * 0.35;
+			pivot.rotation.y = -twistL * 0.65;
 		}
 
 		// Right Leg (14: thigh_r, 15: shin_r, 16: foot_r)
 		else if (s === 14) {
-			pivot.rotation.x = stand * (sinR * 0.85 - ab * 0.42) + cb * (1.18 + sinR * 0.38) + pb * (0.05 + sinR * 0.22);
-			pivot.rotation.z = -strafeSwing;
+			pivot.rotation.x = stand * (sinR * 0.85 - ab * 0.42 + liftR * 0.95) + cb * (1.18 + sinR * 0.38 + liftR * 0.45) + pb * (0.05 + sinR * 0.22);
+			pivot.rotation.y = twistR;
+			pivot.rotation.z = -strafeSwing - liftR * 0.12;
 		} else if (s === 15) {
-			const kneeBend = Math.max(0.0, -sinR * 0.95) * (isSprinting ? 1.35 : 1.0);
+			const kneeBend = Math.max(0.0, -sinR * 0.95) * (isSprinting ? 1.35 : 1.0) + liftR * 1.35;
 			pivot.rotation.x = -(stand * (kneeBend + ab * 0.65) + cb * 1.88 + pb * (0.12 + kneeBend * 0.3));
 		} else if (s === 16) {
-			pivot.rotation.x = cb * 0.68 - pb * 0.85 + ab * 0.25;
+			pivot.rotation.x = cb * 0.68 - pb * 0.85 + ab * 0.25 + liftR * 0.35;
+			pivot.rotation.y = -twistR * 0.65;
 		}
 	}
+
 
 
 	render() {
