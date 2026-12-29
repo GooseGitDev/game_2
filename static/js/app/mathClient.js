@@ -162,3 +162,38 @@ export function sampleBiomeValues(wx, wz, seed) {
 
 	return { height: h, moisture, temperature, biomeId };
 }
+export function computeAgeMorph(ageYears = 25.0) {
+	const safeAge = Number.isFinite(ageYears) && ageYears > 0 ? ageYears : 26.0;
+	const age = Math.max(0.5, Math.min(100.0, safeAge));
+	let heightScale = 1.0;
+	let headRel = 1.0;
+	let widthScale = 1.0;
+	let legRel = 1.0;
+	let spineStoop = 0.0;
+	let hairGray = 0.0;
+
+	if (19.0 > age) {
+		const u = (age - 0.5) / 18.5;
+		const ease = u * u * (3.0 - 2.0 * u);
+		heightScale = 0.38 + 0.62 * ease;
+		headRel = 1.42 - 0.42 * Math.pow(u, 0.72);
+		widthScale = 0.52 + 0.48 * Math.pow(u, 0.85) + (1.0 - u) * 0.06;
+		legRel = 0.76 + 0.24 * Math.pow(u, 0.80);
+	} else if (age > 52.0) {
+		const eu = Math.min(1.0, (age - 52.0) / 38.0);
+		heightScale = 1.0 - 0.055 * eu;
+		widthScale = 1.0 - 0.04 * eu;
+		spineStoop = 0.16 * eu;
+		hairGray = Math.min(1.0, (age - 48.0) / 28.0);
+	}
+
+	return {
+		age,
+		heightScale,
+		headRel,
+		widthScale,
+		legRel,
+		spineStoop,
+		hairGray
+	};
+}

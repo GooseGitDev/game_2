@@ -18,7 +18,8 @@ from fastapi import WebSocket
 from services.app import config_server as CFG
 from services.app.schema_server import SchemaRegistry
 from services.app.entity_server import EntityStore
-from services.app.world_server import WorldManager, build_chunk_payload
+from services.app.world_server import WorldManager, build_chunk_payload, compute_age_morph
+
 from services.app.physics_server import PhysicsServer
 from services.app.system_server import SystemServer
 from services.app.persistence_server import PersistenceServer
@@ -141,10 +142,10 @@ class GameServer:
 		if idx != 0:
 			px = float(self.entities.pos[idx, 0])
 			pz = float(self.entities.pos[idx, 2])
+			pyaw = float(self.entities.yaw_pitch[idx, 0])
 			cx, cz = self.world.world_to_chunk(px, pz)
 			self._ensure_chunks_around(cx, cz)
-			self.world.ensure_settlement_citizens_spawned(px, pz)
-
+			self.world.ensure_settlement_citizens_spawned(px, pz, pyaw)
 
 		welcome_bytes = self.network.build_welcome_packet(self.systems.world_tick, self.world_seed, handle)
 		await websocket.send_bytes(welcome_bytes)
@@ -261,6 +262,17 @@ class GameServer:
 							self.entities.vel[idx, 0] = 0.0
 							self.entities.vel[idx, 2] = 0.0
 							self.entities.mark_dirty(idx, CFG.DELTA_VEL, persist=False)
+			elif spawn_aid == 0xFFFE and len(data) >= 15:
+				target_h, new_age = struct.unpack_from(LE + "If", data, 7)
+				t_idx = self.entities.resolve_index(target_h)
+				if t_idx != 0:
+					clamped_age = max(0.5, min(100.0, float(new_age)))
+					self.entities.age[t_idx] = clamped_age
+					aid = int(self.entities.archetype_id[t_idx])
+					hs, ws = compute_age_morph(clamped_age)
+					self.entities.bounds[t_idx, 0] = float(self.schema.radius[aid]) * ws
+					self.entities.bounds[t_idx, 1] = float(self.schema.half_height[aid]) * hs
+					self.entities.mark_dirty(t_idx, CFG.DELTA_FLAGS | CFG.DELTA_POS, persist=True)
 			elif p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
 				yaw = float(self.entities.yaw_pitch[p_idx, 0])
 				sx = float(self.entities.pos[p_idx, 0]) - math.sin(yaw) * 2.2
@@ -280,7 +292,6 @@ class GameServer:
 			_, _, client_ms = PING_STRUCT.unpack_from(data, 0)
 			pong = self.network.build_pong_packet(self.systems.world_tick, client_ms)
 			asyncio.create_task(self._safe_send(session.websocket, pong))
-
 
 
 	def _handle_interact(
@@ -374,19 +385,20 @@ class GameServer:
 
 			# 2. Rebuild AOI Spatial Hash & Ensure Chunks / Citizens Around Active Players
 			self.network.rebuild_aoi_grid()
-			player_positions: List[Tuple[float, float]] = []
+			player_states: List[Tuple[float, float, float]] = []
 			for session in list(self.network.sessions.values()):
 				p_idx = self.entities.resolve_index(session.entity_handle)
 				if p_idx != 0:
 					px = float(self.entities.pos[p_idx, 0])
 					pz = float(self.entities.pos[p_idx, 2])
-					player_positions.append((px, pz))
+					pyaw = float(self.entities.yaw_pitch[p_idx, 0])
+					player_states.append((px, pz, pyaw))
 					cx, cz = self.world.world_to_chunk(px, pz)
 					self._ensure_chunks_around(cx, cz)
 
-			# if player_positions and (self.systems.world_tick % 40) == 0:
-			if player_positions and (self.systems.world_tick % 10) == 0:
-				self.world.sync_citizens_around_players(player_positions)
+			if player_states and (self.systems.world_tick % 10) == 0:
+				self.world.sync_citizens_around_players(player_states)
+
 
 
 			# 3. Broadcast AOI Binary Snapshots to Connected Clients

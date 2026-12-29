@@ -38,6 +38,19 @@ def generate_given_name(seed: int, is_female: bool) -> str:
 	raw = f"{onset}{mid}{end}"
 	return raw[0].upper() + raw[1:].lower()
 
+def compute_age_morph(age_years: float = 25.0) -> Tuple[float, float]:
+	"""Returns (height_scale, width_scale) matching mathClient.computeAgeMorph 1:1."""
+	age = max(0.5, min(100.0, float(age_years)))
+	if 19.0 > age:
+		u = (age - 0.5) / 18.5
+		ease = u * u * (3.0 - 2.0 * u)
+		height_scale = 0.38 + 0.62 * ease
+		width_scale = 0.52 + 0.48 * (u ** 0.85) + (1.0 - u) * 0.06
+		return height_scale, width_scale
+	if age > 52.0:
+		eu = min(1.0, (age - 52.0) / 38.0)
+		return 1.0 - 0.055 * eu, 1.0 - 0.04 * eu
+	return 1.0, 1.0
 
 def _hash2d(seed: int, ix: int, iz: int) -> int:
 	h = (seed ^ (ix * 374761393) ^ (iz * 668265263)) & 0xFFFFFFFF
@@ -414,29 +427,37 @@ class WorldManager:
 		surname = generate_family_surname(hh)
 		sin_b = math.sin(byaw)
 		cos_b = math.cos(byaw)
-		# Front stoop position just outside doorway (-Z local)
 		front_x = bx - sin_b * (hd + 1.8)
 		front_z = bz - cos_b * (hd + 1.8)
 
-		# 1 or 2 adults sharing the family surname
-		adult_pattern = hh % 4  # 0: Male+Female couple, 1: Male+Female couple, 2: Single Male, 3: Single Female
+		# Parent base age (24..50)
+		parent_age = 24.0 + float((hh >> 8) % 27)
+		adult_pattern = hh % 5
 		members = []
-		if adult_pattern in (0, 1):
-			members.append(("humanoid_imperial_male", False, -0.75, 0.0))
-			members.append(("humanoid_imperial_female", True, 0.75, 0.2))
-		elif adult_pattern == 2:
-			members.append(("humanoid_imperial_male", False, 0.0, 0.0))
+		if adult_pattern in (0, 1, 2):
+			members.append(("humanoid_imperial_male", False, parent_age + 2.0, -0.75, 0.0))
+			members.append(("humanoid_imperial_female", True, parent_age, 0.75, 0.2))
+		elif adult_pattern == 3:
+			members.append(("humanoid_imperial_male", False, parent_age, 0.0, 0.0))
 		else:
-			members.append(("humanoid_imperial_female", True, 0.0, 0.0))
+			members.append(("humanoid_imperial_female", True, parent_age, 0.0, 0.0))
 
-		# 0 to 2 children in larger households
+		# 0 to 2 children/teens (ages 1.0 .. min(17.5, parent_age - 18))
+		max_child_age = max(1.5, min(17.5, parent_age - 18.0))
 		child_count = (hh >> 4) % 3
 		for c_i in range(child_count):
 			ch_sub = _hash2d(hh, c_i + 91, lot_idx)
 			is_girl = (ch_sub & 1) == 1
-			members.append(("humanoid_imperial_girl" if is_girl else "humanoid_imperial_boy", is_girl, -1.2 + c_i * 2.4, 1.1))
+			child_age = 1.0 + ((ch_sub >> 3) % 100) / 100.0 * (max_child_age - 1.0)
+			members.append(("humanoid_imperial_female" if is_girl else "humanoid_imperial_male", is_girl, round(child_age, 1), -1.2 + c_i * 2.4, 1.1))
 
-		for m_i, (akey, is_fem, lat_off, fwd_off) in enumerate(members):
+		# Occasional elder grandparent (ages 60..84)
+		if ((hh >> 13) % 4) == 0:
+			is_grandma = ((hh >> 15) & 1) == 1
+			elder_age = 60.0 + float((hh >> 16) % 25)
+			members.append(("humanoid_imperial_female" if is_grandma else "humanoid_imperial_male", is_grandma, elder_age, 1.4, -0.4))
+
+		for m_i, (akey, is_fem, age_val, lat_off, fwd_off) in enumerate(members):
 			mh = _hash2d(hh, m_i + 5, m_i * 19 + 3)
 			given = generate_given_name(mh, is_fem)
 			wx = front_x + cos_b * lat_off - sin_b * fwd_off
@@ -446,6 +467,7 @@ class WorldManager:
 				"archetype_key": akey,
 				"citizen_name": f"{given} {surname}",
 				"family_surname": surname,
+				"age": age_val,
 				"home_x": bx,
 				"home_z": bz,
 				"x": wx,
@@ -995,12 +1017,43 @@ class WorldManager:
 	# 					self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])
 	# 					spawned += 1
 
-	def sync_citizens_around_players(self, player_positions: List[Tuple[float, float]]) -> None:
-		"""Streams up to 28 citizens per player (78m wake / 92m despawn), strictly inside town bounds."""
-		if not player_positions:
+	@staticmethod
+	def _is_occluded_by_building(px: float, pz: float, tx: float, tz: float, layout: dict) -> bool:
+		"""Fast 2D segment-vs-AABB check to see if any building blocks line of sight between (px, pz) and (tx, tz)."""
+		dx = tx - px
+		dz = tz - pz
+		dist = math.hypot(dx, dz)
+		if 6.0 >= dist:
+			return False
+		inv_d = 1.0 / dist
+		ux = dx * inv_d
+		uz = dz * inv_d
+		for b in layout["buildings"]:
+			bx, bz = b["x"], b["z"]
+			rel_x = bx - px
+			rel_z = bz - pz
+			proj = rel_x * ux + rel_z * uz
+			if 2.0 >= proj or proj >= dist - 2.0:
+				continue
+			perp_sq = (rel_x * rel_x + rel_z * rel_z) - proj * proj
+			b_rad = min(b["half_w"], b["half_d"]) * 0.92
+			if b_rad * b_rad >= perp_sq:
+				return True
+		return False
+
+	def sync_citizens_around_players(self, player_states: List[Tuple[float, float, float]]) -> None:
+		"""View-aware citizen streaming: culls behind players aggressively (>36m) and spawns only outside peripheral view or behind buildings."""
+		if not player_states:
 			return
 
-		# 1. Despawn citizens once >92m away from ALL active players
+		# Precompute player position + forward look unit vectors
+		viewers = []
+		for st in player_states:
+			px, pz = st[0], st[1]
+			yaw = st[2] if len(st) > 2 else 0.0
+			viewers.append((px, pz, -math.sin(yaw), -math.cos(yaw)))
+
+		# 1. Aggressive culling: despawn if >96m from all players OR >36m behind all players' peripheral cones
 		stale_keys = []
 		active_coords: List[Tuple[float, float]] = []
 		for key, handle in self.active_citizen_handles.items():
@@ -1009,12 +1062,29 @@ class WorldManager:
 				stale_keys.append(key)
 				continue
 			f = int(self.entities.flags[idx])
-			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_DEAD) != 0:
+			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_DEAD) != 0 or (f & CFG.FLAG_PLAYER_OWNED) != 0:
 				stale_keys.append(key)
 				continue
+
 			cx = float(self.entities.pos[idx, 0])
 			cz = float(self.entities.pos[idx, 2])
-			if all(math.hypot(px - cx, pz - cz) > 92.0 for px, pz in player_positions):
+
+			keep = False
+			for px, pz, fx, fz in viewers:
+				dx = cx - px
+				dz = cz - pz
+				d = math.hypot(dx, dz)
+				if 36.0 >= d:
+					keep = True
+					break
+				if 96.0 >= d:
+					dot = (dx * fx + dz * fz) / d
+					# Keep only if within forward/side peripheral arc (dot >= -0.25)
+					if dot >= -0.25:
+						keep = True
+						break
+
+			if not keep:
 				self.entities.destroy(handle)
 				self.citizen_names.pop(handle, None)
 				self.citizen_homes.pop(handle, None)
@@ -1025,10 +1095,10 @@ class WorldManager:
 		for k in stale_keys:
 			self.active_citizen_handles.pop(k, None)
 
-		# 2. For EACH player independently, fill up to 28 closest citizens within 78m (strictly inside town)
+		# 2. Spawn up to 28 citizens per player ONLY outside front view cone (dot <= 0.35), behind buildings, or beyond fog (>78m)
 		per_player_cap = 28
-		for px, pz in player_positions:
-			local_count = sum(1 for cx, cz in active_coords if 80.0 >= math.hypot(px - cx, pz - cz))
+		for px, pz, fx, fz in viewers:
+			local_count = sum(1 for cx, cz in active_coords if 96.0 >= math.hypot(px - cx, pz - cz))
 			if local_count >= per_player_cap:
 				continue
 
@@ -1042,25 +1112,45 @@ class WorldManager:
 					s = self.get_settlement_at_region(r_key[0], r_key[1])
 					if s is None:
 						continue
-					if math.hypot(px - s["cx"], pz - s["cz"]) > s["radius"] * 1.5 + 85.0:
+					if math.hypot(px - s["cx"], pz - s["cz"]) > s["radius"] * 1.5 + 95.0:
 						continue
 
 					layout = self.get_settlement_layout(s)
-					nearby_specs = []
+					candidates = []
 					for c_idx, spec in enumerate(layout["citizens"]):
 						sx, sz = spec["x"], spec["z"]
 						if 0.94 >= self._settlement_norm_dist(sx, sz, s):
-							d = math.hypot(px - sx, pz - sz)
-							if 78.0 >= d:
-								nearby_specs.append((d, c_idx, spec))
-					nearby_specs.sort(key=lambda item: item[0])
+							dx = sx - px
+							dz = sz - pz
+							d = math.hypot(dx, dz)
+							if 14.0 > d or d > 92.0:
+								continue
+							dot = (dx * fx + dz * fz) / d
+							# Allow spawn if: (a) outside front view cone (dot <= 0.35), (b) beyond fog (>78m), or (c) occluded by a building
+							if 0.35 >= dot or d > 78.0 or self._is_occluded_by_building(px, pz, sx, sz, layout):
+								candidates.append((d, c_idx, spec))
+					candidates.sort(key=lambda item: item[0])
 
-					for d, c_idx, spec in nearby_specs:
+					for d, c_idx, spec in candidates:
 						if local_count >= per_player_cap:
 							break
 						c_key = (r_key[0], r_key[1], c_idx)
 						existing = self.active_citizen_handles.get(c_key, CFG.NULL_ENTITY)
 						if existing != CFG.NULL_ENTITY and self.entities.resolve_index(existing) != 0:
+							continue
+
+						# Ensure no OTHER player is staring directly at this unoccluded spot at close range
+						visible_to_other = False
+						for opx, opz, ofx, ofz in viewers:
+							odx = spec["x"] - opx
+							odz = spec["z"] - opz
+							od = math.hypot(odx, odz)
+							if 14.0 <= od <= 78.0:
+								odot = (odx * ofx + odz * ofz) / od
+								if odot > 0.35 and not self._is_occluded_by_building(opx, opz, spec["x"], spec["z"], layout):
+									visible_to_other = True
+									break
+						if visible_to_other:
 							continue
 
 						aid = self.schema.key_to_id.get(spec["archetype_key"], 1)
@@ -1074,6 +1164,14 @@ class WorldManager:
 							extra_flags=CFG.FLAG_AI_AGENT | CFG.FLAG_DIRTY_NET
 						)
 						if handle != CFG.NULL_ENTITY:
+							ent_idx = self.entities.resolve_index(handle)
+							if ent_idx != 0:
+								age_val = float(spec.get("age", 26.0))
+								self.entities.age[ent_idx] = age_val
+								hs, ws = compute_age_morph(age_val)
+								self.entities.bounds[ent_idx, 0] *= ws
+								self.entities.bounds[ent_idx, 1] *= hs
+								self.entities.seed_obj_idx[ent_idx] = max(1, min(65535, int(round(age_val * 10.0))))
 							self.active_citizen_handles[c_key] = handle
 							self.citizen_names[handle] = spec["citizen_name"]
 							self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])
@@ -1081,9 +1179,8 @@ class WorldManager:
 							local_count += 1
 
 
-	def ensure_settlement_citizens_spawned(self, wx: float, wz: float) -> None:
-		self.sync_citizens_around_players([(wx, wz)])
-
+	def ensure_settlement_citizens_spawned(self, wx: float, wz: float, yaw: float = 0.0) -> None:
+		self.sync_citizens_around_players([(wx, wz, yaw)])
 
 
 def build_chunk_payload(cx: int, cz: int, world_seed: int, flora_aid: int, mineral_aid: int) -> dict:

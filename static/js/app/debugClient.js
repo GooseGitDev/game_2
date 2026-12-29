@@ -198,6 +198,24 @@ export class DebugClient {
 			this.game.input.mouseSensitivity = val;
 		}));
 
+		body.appendChild(this._makeSlider('Age (Years)', 0.5, 90.0, 0.5, 26.0, (val) => {
+			const ent = this.game.entities;
+			if (!ent.age) return;
+			const targetIdx = (this._lastInspectedIdx && this._lastInspectedIdx !== 0)
+				? this._lastInspectedIdx
+				: ent.resolveIndex(this.game.network.localEntityHandle);
+			if (targetIdx !== 0) {
+				ent.age[targetIdx] = val;
+				const targetHandle = ent.getHandle(targetIdx);
+				if (targetHandle && this.game.network.sendDebugSetAge) {
+					this.game.network.sendDebugSetAge(targetHandle, val);
+				}
+			}
+		}));
+
+
+
+
 		// Complete Archetype Spawner (All 1..N entities, items, buildings & port structures)
 		const spawnRow = document.createElement('div');
 		spawnRow.style.cssText = 'display:flex;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.14);align-items:center;';
@@ -403,6 +421,7 @@ export class DebugClient {
 		}
 
 		if (bestEntity !== null) {
+			this._lastInspectedIdx = bestEntity;
 			const aid = ent.archetypeId[bestEntity];
 			const meta = this.game.schema.idToMeta[aid];
 			const h = ent.getHandle(bestEntity);
@@ -417,18 +436,19 @@ export class DebugClient {
 				? `Player (${meta ? meta.name : 'Hero'})`
 				: (isHumanoid ? generateProceduralNpcName(nameSeed, aid) : (meta ? meta.name : 'Creature'));
 			const roleTag = isPlayer ? '[PLAYER]' : (isHumanoid ? `[${meta ? meta.name : 'Citizen'}]` : '[CREATURE]');
+			const ageVal = ent.age ? ent.age[bestEntity] : 26.0;
 			const ex = ent.pos[bestEntity * 3];
 			const ey = ent.pos[bestEntity * 3 + 1];
 			const ez = ent.pos[bestEntity * 3 + 2];
 			this.inspectorEl.textContent = [
-				`${displayName} ${roleTag}`,
+				`${displayName} ${roleTag}${isHumanoid ? ` | Age: ${ageVal.toFixed(1)}y` : ''}`,
 				`Faction: ${facLabel} | Archetype: #${aid} | Dist: ${bestEntDist.toFixed(1)}m`,
 				`Pos: (${ex.toFixed(1)}, ${ey.toFixed(1)}, ${ez.toFixed(1)}) | NetID: ${h}`
 			].join('\n');
 			this.inspectorEl.style.display = 'block';
 			return;
 		}
-
+		this._lastInspectedIdx = 0;
 
 
 		const rx = Math.floor(wx0 / 1536.0);

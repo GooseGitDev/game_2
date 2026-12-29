@@ -38,6 +38,8 @@ async function bootstrap() {
 			statusEl
 		});
 
+		window.game = game;
+		
 		const authConfig = window.GAME2_AUTH || {
 			jwt: 'dev:local_explorer',
 			wsUrl: `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/game_2`

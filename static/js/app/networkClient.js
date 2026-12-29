@@ -161,6 +161,16 @@ export class NetworkClient {
 		this._sendBytes(buf);
 	}
 
+	sendDebugSetAge(targetHandle, ageYears) {
+		const buf = new ArrayBuffer(15);
+		const view = new DataView(buf);
+		view.setUint8(0, CONFIG.OP_C_DEBUG_SPAWN);
+		view.setUint32(1, this.worldTick >>> 0, true);
+		view.setUint16(5, 0xFFFE, true);
+		view.setUint32(7, targetHandle >>> 0, true);
+		view.setFloat32(11, ageYears, true);
+		this._sendBytes(buf);
+	}
 
 	sendContainerOp(subOp, itemHandle, targetContainer, targetSocket = CONFIG.INVALID_LIMB_INDEX) {
 		const v = this._containerView;
@@ -226,7 +236,7 @@ export class NetworkClient {
 		let off = 7;
 
 		for (let i = 0; i < count; i++) {
-			if (off + 56 > view.byteLength) break;
+			if (off + 60 > view.byteLength) break;
 
 			const handle = view.getUint32(off, true);
 			const aid = view.getUint16(off + 4, true);
@@ -240,12 +250,16 @@ export class NetworkClient {
 			const qz = view.getFloat32(off + 44, true);
 			const qw = view.getFloat32(off + 48, true);
 			const parent = view.getUint32(off + 52, true);
-			off += 56;
+			const ageVal = view.getFloat32(off + 56, true);
+			off += 60;
 
 			const idx = this.entities.spawnWithHandle(handle, aid, px, py, pz, 0, fac, flags);
 			if (idx !== 0) {
 				this.entities.flags[idx] = flags;
 				this.entities.parentContainer[idx] = parent;
+				if (this.entities.age) {
+					this.entities.age[idx] = ageVal > 0 ? ageVal : 26.0;
+				}
 				if (this.entities.seedObjIdx[idx] === 0) {
 					const sx = Math.round(px) | 0;
 					const sz = Math.round(pz) | 0;
@@ -337,11 +351,22 @@ export class NetworkClient {
 				vy = view.getFloat32(off + 4, true);
 				vz = view.getFloat32(off + 8, true);
 				off += 12;
+				if (idx !== 0 && idx !== localIdx) {
+					const vp3 = idx * 3;
+					this.entities.vel[vp3] = vx;
+					this.entities.vel[vp3 + 1] = vy;
+					this.entities.vel[vp3 + 2] = vz;
+				}
 			}
+
 			if ((mask & CONFIG.DELTA_FLAGS) !== 0) {
 				const flags = view.getUint32(off, true);
-				off += 4;
+				const ageVal = view.getFloat32(off + 4, true);
+				off += 8;
 				if (idx !== 0) {
+					if (this.entities.age && ageVal > 0) {
+						this.entities.age[idx] = ageVal;
+					}
 					if (idx === localIdx) {
 						const localMask = CONFIG.FLAG_CROUCHING | CONFIG.FLAG_PRONE | CONFIG.FLAG_GROUNDED;
 						const localBits = this.entities.flags[idx] & localMask;
@@ -351,6 +376,7 @@ export class NetworkClient {
 					}
 				}
 			}
+
 
 
 			if ((mask & CONFIG.DELTA_LIMBS) !== 0) {

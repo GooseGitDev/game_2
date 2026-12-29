@@ -43,6 +43,8 @@ class EntityStore:
 
 		self.bounds = np.zeros((n, 2), dtype=np.float32)  # [radius, halfHeight]
 
+		self.age = np.full(n, 26.0, dtype=np.float32)
+
 		# Anatomical Socket / Limb Arrays (stride = 16)
 		self.limb_hp = np.full((n, limbs), -1.0, dtype=np.float32)
 		self.limb_max_hp = np.full((n, limbs), -1.0, dtype=np.float32)
@@ -124,6 +126,8 @@ class EntityStore:
 
 		self.bounds[idx, 0] = self.schema.radius[aid]
 		self.bounds[idx, 1] = self.schema.half_height[aid]
+		
+		self.age[idx] = 26.0
 
 		# Initialize Anatomical Sockets
 		self.limb_hp[idx, :] = -1.0

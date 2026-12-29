@@ -27,6 +27,8 @@ export class EntityStore {
 		this.yawPitch = new Float32Array(n * 2);
 		this.bounds = new Float32Array(n * 2);
 
+		this.age = new Float32Array(n).fill(26.0);
+
 		// Interpolation Ring-State (Previous & Target network snapshots for smooth 60+ FPS rendering)
 		this.prevPos = new Float64Array(n * 3);
 		this.targetPos = new Float64Array(n * 3);
@@ -146,6 +148,8 @@ export class EntityStore {
 		this.bounds[p2] = this.schema.radius[aid];
 		this.bounds[p2 + 1] = this.schema.halfHeight[aid];
 
+		this.age[idx] = 26.0;
+
 		const stride = CONFIG.MAX_LIMBS_PER_ARCHETYPE;
 		const lBase = idx * stride;
 		const sBase = aid * stride;
@@ -260,29 +264,26 @@ export class EntityStore {
 			this.pos[p3 + 1] = this.prevPos[p3 + 1] + dy * alpha;
 			this.pos[p3 + 2] = this.prevPos[p3 + 2] + dz * alpha;
 
-			// Derive instantaneous velocity for remote gait animations
-			if (1.0 > alpha) {
-				this.vel[p3] = dx * rate;
-				this.vel[p3 + 1] = dy * rate;
-				this.vel[p3 + 2] = dz * rate;
-			} else {
-				this.vel[p3] *= 0.75;
-				this.vel[p3 + 1] = 0.0;
-				this.vel[p3 + 2] *= 0.75;
-			}
-
 			const q4 = idx * 4;
-			const rx = this.prevRot[q4] + (this.targetRot[q4] - this.prevRot[q4]) * alpha;
-			const ry = this.prevRot[q4 + 1] + (this.targetRot[q4 + 1] - this.prevRot[q4 + 1]) * alpha;
-			const rz = this.prevRot[q4 + 2] + (this.targetRot[q4 + 2] - this.prevRot[q4 + 2]) * alpha;
-			const rw = this.prevRot[q4 + 3] + (this.targetRot[q4 + 3] - this.prevRot[q4 + 3]) * alpha;
-			const invLen = 1.0 / (Math.hypot(rx, ry, rz, rw) || 1.0);
-			this.rot[q4] = rx * invLen;
-			this.rot[q4 + 1] = ry * invLen;
-			this.rot[q4 + 2] = rz * invLen;
-			this.rot[q4 + 3] = rw * invLen;
+			let rx = this.prevRot[q4] + (this.targetRot[q4] - this.prevRot[q4]) * alpha;
+			let ry = this.prevRot[q4 + 1] + (this.targetRot[q4 + 1] - this.prevRot[q4 + 1]) * alpha;
+			let rz = this.prevRot[q4 + 2] + (this.targetRot[q4 + 2] - this.prevRot[q4 + 2]) * alpha;
+			let rw = this.prevRot[q4 + 3] + (this.targetRot[q4 + 3] - this.prevRot[q4 + 3]) * alpha;
+			const qLen = Math.hypot(rx, ry, rz, rw) || 1.0;
+			rx /= qLen;
+			ry /= qLen;
+			rz /= qLen;
+			rw /= qLen;
+			this.rot[q4] = rx;
+			this.rot[q4 + 1] = ry;
+			this.rot[q4 + 2] = rz;
+			this.rot[q4 + 3] = rw;
+
+			// Keep yawPitch[idx * 2] in sync so renderClient computes forward vs strafe leg animations accurately
+			this.yawPitch[idx * 2] = Math.atan2(2.0 * (rw * ry + rx * rz), 1.0 - 2.0 * (ry * ry + rz * rz));
 		}
 	}
+
 
 
 	computeLocomotionFactor(idx) {

@@ -21,7 +21,9 @@ INPUT_BODY = struct.Struct(LE + "IfHbbff")
 INTERACT_BODY = struct.Struct(LE + "BIiiH")
 CONTAINER_BODY = struct.Struct(LE + "BIIB")
 
-SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffI")
+# SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffI")
+SPAWN_REC_BASE = struct.Struct(LE + "IHHIdddffffIf")
+
 LIMB_REC_STRUCT = struct.Struct(LE + "ffBI")
 
 class ClientSession:
@@ -75,13 +77,17 @@ class NetworkServer:
 		hwm = self.entities.high_water_mark
 		flags_arr = self.entities.flags
 		pos_arr = self.entities.pos
+		parent_arr = self.entities.parent_container
 
 		for idx in range(1, hwm):
 			f = int(flags_arr[idx])
 			if (f & CFG.FLAG_ACTIVE) == 0 or (f & CFG.FLAG_TRANSFORM) == 0:
 				continue
+			if int(parent_arr[idx]) != CFG.NULL_ENTITY:
+				continue
 			cell = self.world_to_aoi_cell(float(pos_arr[idx, 0]), float(pos_arr[idx, 2]))
 			self.aoi_buckets.setdefault(cell, []).append(idx)
+
 
 	def build_welcome_packet(self, world_tick: int, world_seed: int, handle: int) -> bytes:
 		idx = self.entities.resolve_index(handle)
@@ -106,8 +112,9 @@ class NetworkServer:
 			float(self.entities.rot[idx, 3]),
 		)
 		parent = int(self.entities.parent_container[idx])
+		age_val = float(self.entities.age[idx])
 
-		buf.extend(SPAWN_REC_BASE.pack(handle, aid, fac, flags, px, py, pz, qx, qy, qz, qw, parent))
+		buf.extend(SPAWN_REC_BASE.pack(handle, aid, fac, flags, px, py, pz, qx, qy, qz, qw, parent, age_val))
 
 		scount = int(self.entities.schema.socket_count[aid])
 		buf.append(scount & 0xFF)
@@ -149,7 +156,7 @@ class NetworkServer:
 				float(self.entities.vel[idx, 2]),
 			))
 		if (mask & CFG.DELTA_FLAGS) != 0:
-			buf.extend(struct.pack(LE + "I", int(self.entities.flags[idx])))
+			buf.extend(struct.pack(LE + "If", int(self.entities.flags[idx]), float(self.entities.age[idx])))
 
 		if (mask & CFG.DELTA_LIMBS) != 0:
 			aid = int(self.entities.archetype_id[idx])
@@ -159,7 +166,7 @@ class NetworkServer:
 				buf.extend(struct.pack(
 					LE + "fB",
 					float(self.entities.limb_hp[idx, s]),
-					int(self.entities.limb_flags[idx, s]),
+					int(self.entities.limb_flags[idx, s])
 				))
 
 		if (mask & CFG.DELTA_EQUIP) != 0:
@@ -174,8 +181,9 @@ class NetworkServer:
 				LE + "IIH",
 				int(self.entities.parent_container[idx]),
 				int(self.entities.container_head[idx]),
-				int(self.entities.container_count[idx]),
+				int(self.entities.container_count[idx])
 			))
+
 
 	def build_aoi_packets_for_session(self, session: ClientSession, world_tick: int) -> List[bytes]:
 		"""
