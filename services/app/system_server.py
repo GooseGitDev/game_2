@@ -39,6 +39,8 @@ class SystemServer:
 
 		self.world_tick: int = 0
 		self.day_fraction: float = 0.25
+		self.time_offset_ticks: int = 0
+
 
 		# Fixed Stimulus Ring Buffer (DOD flat arrays)
 		self.stim_type = np.zeros(STIMULUS_RING_SIZE, dtype=np.uint8)
@@ -253,7 +255,9 @@ class SystemServer:
 
 	def step(self, dt: float) -> None:
 		self.world_tick += 1
-		self.day_fraction = ((self.world_tick + 18000) % CFG.WORLD_SUBTICKS_PER_DAY) / float(CFG.WORLD_SUBTICKS_PER_DAY)
+		# self.day_fraction = ((self.world_tick + 18000) % CFG.WORLD_SUBTICKS_PER_DAY) / float(CFG.WORLD_SUBTICKS_PER_DAY)
+		sub = CFG.WORLD_SUBTICKS_PER_DAY
+		self.day_fraction = (((self.world_tick + 18000 + self.time_offset_ticks) % sub) + sub) % sub / float(sub)
 
 		hwm = self.entities.high_water_mark
 		for idx in range(1, hwm):

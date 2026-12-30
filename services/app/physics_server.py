@@ -188,9 +188,10 @@ class PhysicsServer:
 						if hw + r * 0.65 >= abs(lx) and hd + r * 0.65 >= abs(lz) and top_y > floor_y:
 							floor_y = top_y
 					else:
-						lx, lz = self._push_circle_from_aabb(lx, lz, r, -hw, hw, -hd, hd)
+						lx, lz = self._push_circle_from_aabb(lx, lz, r + 0.14, -hw, hw, -hd, hd)
 						x = b["x"] + (lx * cos_y + lz * sin_y)
 						z = b["z"] + (-lx * sin_y + lz * cos_y)
+
 
 				# 3. Perimeter Stone Walls & Jumpable Wood Fences
 
@@ -378,8 +379,9 @@ class PhysicsServer:
 				rel_z = next_z - room["anchor_z"]
 				lx = rel_x * cos_r - rel_z * sin_r
 				lz = rel_x * sin_r + rel_z * cos_r
-				lim_w = max(0.5, room["iw"] - r)
-				lim_d = max(0.5, room["id"] - r)
+				lim_w = max(0.5, room["iw"] - (r + 0.36))
+				lim_d = max(0.5, room["id"] - (r + 0.36))
+
 				lx = max(-lim_w, min(lim_w, lx))
 				lz = max(-lim_d, min(lim_d, lz))
 				next_x = room["anchor_x"] + (lx * cos_r + lz * sin_r)

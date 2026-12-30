@@ -60,6 +60,7 @@ export class PreloaderClient {
 		items.push({ priority: 1, type: 'geom', key: 'geom_wood_fence', tags: ['procedural', 'structure'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_well', tags: ['procedural', 'prop'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_lantern_post', tags: ['procedural', 'prop'] });
+		items.push({ priority: 1, type: 'geom', key: 'geom_street_signpost', tags: ['procedural', 'prop'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_market_stall', tags: ['procedural', 'prop'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_bed', tags: ['procedural', 'prop'] });
 		items.push({ priority: 1, type: 'geom', key: 'geom_table', tags: ['procedural', 'prop'] });
@@ -361,6 +362,16 @@ export class PreloaderClient {
 			lamp.translate(0, 2.80, -0.44);
 			return this._mergeSimpleGeometries([pole, arm, lamp]);
 		}
+		if (key === 'geom_street_signpost') {
+			const post = this._paintGeoColor(new THREE.CylinderGeometry(0.07, 0.09, 2.45, 6), 0x4d341e);
+			post.translate(0, 1.225, 0);
+			const boardA = this._paintGeoColor(new THREE.BoxGeometry(0.85, 0.22, 0.06), 0x8f6b47);
+			boardA.translate(0.28, 2.18, 0);
+			const boardB = this._paintGeoColor(new THREE.BoxGeometry(0.06, 0.22, 0.85), 0x8f6b47);
+			boardB.translate(0, 1.96, 0.28);
+			return this._mergeSimpleGeometries([post, boardA, boardB]);
+		}
+
 		if (key === 'geom_market_stall') {
 			const counter = new THREE.BoxGeometry(3.2, 0.85, 1.2);
 			counter.translate(0, 0.42, 0);
@@ -434,88 +445,105 @@ export class PreloaderClient {
 		}
 
 		if (key === 'geom_cottage') {
-			const plinth = this._paintGeoColor(new THREE.BoxGeometry(6.2, 2.70, 5.2), 0x5c5852);
+			const plinth = this._paintGeoColor(new THREE.BoxGeometry(11.2, 2.70, 9.2), 0x5c5852);
 			plinth.translate(0, -1.05, 0);
-			const body = this._paintGeoColor(new THREE.BoxGeometry(6.0, 2.55, 5.0), 0xd4c7ae);
-			body.translate(0, 1.55, 0);
-			const gableWall = this._paintGeoColor(this._makeGablePrism(6.0, 1.45, 5.0), 0xc7b89c);
-			gableWall.translate(0, 2.82, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(6.6, 1.65, 5.5), 0x4d3627);
-			roof.translate(0, 2.78, 0);
-			const door = this._paintGeoColor(new THREE.BoxGeometry(1.05, 2.05, 0.14), 0x3b2718);
-			door.translate(0, 1.32, -2.52);
-			return this._mergeSimpleGeometries([plinth, body, gableWall, roof, door]);
+			const body = this._paintGeoColor(new THREE.BoxGeometry(11.0, 2.85, 9.0), 0xd4c7ae);
+			body.translate(0, 1.72, 0);
+			const gableWall = this._paintGeoColor(this._makeGablePrism(11.0, 1.85, 9.0), 0xc7b89c);
+			gableWall.translate(0, 3.14, 0);
+			const roof = this._paintGeoColor(this._makeGablePrism(11.8, 2.05, 9.6), 0x4d3627);
+			roof.translate(0, 3.10, 0);
+			const chimney = this._paintGeoColor(new THREE.BoxGeometry(1.1, 4.6, 1.1), 0x6b6760);
+			chimney.translate(-3.8, 2.3, 3.2);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(1.15, 2.15, 0.16), 0x3b2718);
+			door.translate(0, 1.38, -4.52);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.42, 0.26, 0.05), 0xb88b4a);
+			plaque.translate(0.92, 1.68, -4.52);
+			return this._mergeSimpleGeometries([plinth, body, gableWall, roof, chimney, door, plaque]);
+
 		}
 		if (key === 'geom_longhouse') {
-			const plinth = this._paintGeoColor(new THREE.BoxGeometry(10.2, 2.70, 6.2), 0x59554f);
+			const plinth = this._paintGeoColor(new THREE.BoxGeometry(16.2, 2.70, 10.2), 0x59554f);
 			plinth.translate(0, -1.05, 0);
-			const body = this._paintGeoColor(new THREE.BoxGeometry(10.0, 2.85, 6.0), 0xc2b091);
-			body.translate(0, 1.72, 0);
-			// Ridge runs along X (10.0m long), gable triangles fill left & right (-X / +X) ends cleanly
-			const gableWall = this._paintGeoColor(this._makeGablePrism(6.0, 1.75, 10.0), 0xb39f7e);
+			const body = this._paintGeoColor(new THREE.BoxGeometry(16.0, 3.10, 10.0), 0xc2b091);
+			body.translate(0, 1.85, 0);
+			const gableWall = this._paintGeoColor(this._makeGablePrism(10.0, 2.25, 16.0), 0xb39f7e);
 			gableWall.rotateY(Math.PI * 0.5);
-			gableWall.translate(0, 3.14, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(6.7, 1.95, 10.6), 0x3f474f);
+			gableWall.translate(0, 3.40, 0);
+			const roof = this._paintGeoColor(this._makeGablePrism(10.9, 2.45, 16.8), 0x3f474f);
 			roof.rotateY(Math.PI * 0.5);
-			roof.translate(0, 3.10, 0);
-			const chimney = this._paintGeoColor(new THREE.BoxGeometry(1.15, 5.2, 1.15), 0x6b6760);
-			chimney.translate(4.1, 2.6, 2.1);
-			const door = this._paintGeoColor(new THREE.BoxGeometry(1.10, 2.15, 0.14), 0x382416);
-			door.translate(0, 1.38, -3.02);
-			return this._mergeSimpleGeometries([plinth, body, gableWall, roof, chimney, door]);
+			roof.translate(0, 3.36, 0);
+			const chimney = this._paintGeoColor(new THREE.BoxGeometry(1.3, 5.8, 1.3), 0x6b6760);
+			chimney.translate(6.2, 2.9, 3.4);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(1.25, 2.25, 0.16), 0x382416);
+			door.translate(0, 1.42, -5.02);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.42, 0.26, 0.05), 0xb88b4a);
+			plaque.translate(0.96, 1.72, -5.02);
+			return this._mergeSimpleGeometries([plinth, body, gableWall, roof, chimney, door, plaque]);
+
 		}
 		if (key === 'geom_manor') {
-			const plinth = this._paintGeoColor(new THREE.BoxGeometry(12.2, 2.75, 9.2), 0x524f4a);
+			const plinth = this._paintGeoColor(new THREE.BoxGeometry(20.2, 2.75, 15.2), 0x524f4a);
 			plinth.translate(0, -1.03, 0);
-			const lowerStone = this._paintGeoColor(new THREE.BoxGeometry(11.8, 2.65, 8.8), 0x878279);
-			lowerStone.translate(0, 1.65, 0);
-			const upperTimber = this._paintGeoColor(new THREE.BoxGeometry(12.4, 2.55, 9.4), 0xcfc2a9);
-			upperTimber.translate(0, 4.25, 0);
-			const gableWall = this._paintGeoColor(this._makeGablePrism(9.4, 2.25, 12.4), 0xc2b398);
+			const lowerStone = this._paintGeoColor(new THREE.BoxGeometry(19.8, 3.10, 14.8), 0x878279);
+			lowerStone.translate(0, 1.85, 0);
+			const upperTimber = this._paintGeoColor(new THREE.BoxGeometry(20.4, 3.00, 15.4), 0xcfc2a9);
+			upperTimber.translate(0, 4.90, 0);
+			const gableWall = this._paintGeoColor(this._makeGablePrism(15.4, 2.85, 20.4), 0xc2b398);
 			gableWall.rotateY(Math.PI * 0.5);
-			gableWall.translate(0, 5.52, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(10.2, 2.50, 13.0), 0x5c2f28);
+			gableWall.translate(0, 6.40, 0);
+			const roof = this._paintGeoColor(this._makeGablePrism(16.4, 3.10, 21.2), 0x5c2f28);
 			roof.rotateY(Math.PI * 0.5);
-			roof.translate(0, 5.48, 0);
-			const door = this._paintGeoColor(new THREE.BoxGeometry(1.25, 2.25, 0.16), 0x362214);
-			door.translate(0, 1.45, -4.44);
-			return this._mergeSimpleGeometries([plinth, lowerStone, upperTimber, gableWall, roof, door]);
+			roof.translate(0, 6.36, 0);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(1.45, 2.40, 0.18), 0x362214);
+			door.translate(0, 1.50, -7.44);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.46, 0.28, 0.05), 0xc99a52);
+			plaque.translate(1.08, 1.80, -7.44);
+			return this._mergeSimpleGeometries([plinth, lowerStone, upperTimber, gableWall, roof, door, plaque]);
+
 		}
 		if (key === 'geom_smithy') {
-			const plinth = this._paintGeoColor(new THREE.BoxGeometry(9.2, 2.70, 6.2), 0x4f4c47);
+			const plinth = this._paintGeoColor(new THREE.BoxGeometry(14.2, 2.70, 10.2), 0x4f4c47);
 			plinth.translate(0, -1.05, 0);
-			const stoneHall = this._paintGeoColor(new THREE.BoxGeometry(6.4, 2.75, 5.8), 0x78736b);
-			stoneHall.translate(-1.2, 1.65, 0);
-			const gableWall = this._paintGeoColor(this._makeGablePrism(5.8, 1.55, 6.4), 0x6e6961);
+			const stoneHall = this._paintGeoColor(new THREE.BoxGeometry(10.4, 3.00, 9.8), 0x78736b);
+			stoneHall.translate(-1.6, 1.80, 0);
+			const gableWall = this._paintGeoColor(this._makeGablePrism(9.8, 1.95, 10.4), 0x6e6961);
 			gableWall.rotateY(Math.PI * 0.5);
-			gableWall.translate(-1.2, 3.02, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(6.5, 1.75, 6.9), 0x3b3530);
+			gableWall.translate(-1.6, 3.30, 0);
+			const roof = this._paintGeoColor(this._makeGablePrism(10.6, 2.15, 11.0), 0x3b3530);
 			roof.rotateY(Math.PI * 0.5);
-			roof.translate(-1.2, 2.98, 0);
-			const forgeStack = this._paintGeoColor(new THREE.BoxGeometry(2.2, 4.9, 2.4), 0x59554e);
-			forgeStack.translate(3.1, 2.45, 0.8);
-			const door = this._paintGeoColor(new THREE.BoxGeometry(1.05, 2.05, 0.14), 0x362316);
-			door.translate(-1.2, 1.32, -2.92);
-			return this._mergeSimpleGeometries([plinth, stoneHall, gableWall, roof, forgeStack, door]);
+			roof.translate(-1.6, 3.26, 0);
+			const forgeStack = this._paintGeoColor(new THREE.BoxGeometry(3.2, 5.6, 3.6), 0x59554e);
+			forgeStack.translate(4.8, 2.80, 1.2);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(1.20, 2.15, 0.16), 0x362316);
+			door.translate(-1.6, 1.38, -4.92);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.42, 0.26, 0.05), 0xb88b4a);
+			plaque.translate(-0.68, 1.68, -4.92);
+			return this._mergeSimpleGeometries([plinth, stoneHall, gableWall, roof, forgeStack, door, plaque]);
+
 		}
 		if (key === 'geom_chapel') {
-			const plinth = this._paintGeoColor(new THREE.BoxGeometry(9.4, 2.80, 14.4), 0x54504b);
+			const plinth = this._paintGeoColor(new THREE.BoxGeometry(16.4, 2.80, 24.4), 0x54504b);
 			plinth.translate(0, -1.00, 0);
-			const nave = this._paintGeoColor(new THREE.BoxGeometry(9.0, 4.4, 14.0), 0x999287);
-			nave.translate(0, 2.60, 0);
-			const gableWall = this._paintGeoColor(this._makeGablePrism(9.0, 2.6, 14.0), 0x8c857a);
-			gableWall.translate(0, 4.80, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(9.8, 2.85, 14.6), 0x374552);
-			roof.translate(0, 4.76, 0);
-			const steepleBase = this._paintGeoColor(new THREE.BoxGeometry(3.4, 7.8, 3.4), 0x857e73);
-			steepleBase.translate(0, 3.9, -5.2);
-			const spire = this._paintGeoColor(new THREE.ConeGeometry(2.5, 3.6, 4), 0x374552);
+			const nave = this._paintGeoColor(new THREE.BoxGeometry(16.0, 5.2, 24.0), 0x999287);
+			nave.translate(0, 3.00, 0);
+			const gableWall = this._paintGeoColor(this._makeGablePrism(16.0, 3.4, 24.0), 0x8c857a);
+			gableWall.translate(0, 5.60, 0);
+			const roof = this._paintGeoColor(this._makeGablePrism(17.0, 3.65, 24.8), 0x374552);
+			roof.translate(0, 5.56, 0);
+			const steepleBase = this._paintGeoColor(new THREE.BoxGeometry(4.6, 10.2, 4.6), 0x857e73);
+			steepleBase.translate(0, 5.1, -9.2);
+			const spire = this._paintGeoColor(new THREE.ConeGeometry(3.4, 4.8, 4), 0x374552);
 			spire.rotateY(Math.PI * 0.25);
-			spire.translate(0, 9.6, -5.2);
-			const door = this._paintGeoColor(new THREE.BoxGeometry(1.35, 2.45, 0.16), 0x382315);
-			door.translate(0, 1.62, -7.02);
-			return this._mergeSimpleGeometries([plinth, nave, gableWall, roof, steepleBase, spire, door]);
+			spire.translate(0, 12.6, -9.2);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(1.65, 2.75, 0.18), 0x382315);
+			door.translate(0, 1.75, -12.02);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.48, 0.30, 0.05), 0xc99a52);
+			plaque.translate(1.22, 1.95, -12.02);
+			return this._mergeSimpleGeometries([plinth, nave, gableWall, roof, steepleBase, spire, door, plaque]);
+
 		}
+
 
 		if (key === 'geom_wooden_pier') {
 			// 3.6m wide x 12.0m long timber pier deck at y = 0.85 with pilings down to seafloor (-3.8m)
@@ -538,27 +566,28 @@ export class PreloaderClient {
 			return this._mergeSimpleGeometries(parts);
 		}
 		if (key === 'geom_harbor_warehouse') {
-			// Stilt warehouse on timber pilings over shallow water + gable roof
-			const parts = [];
-			const platform = this._paintGeoColor(new THREE.BoxGeometry(8.6, 0.26, 10.6), 0x6b4e33);
-			platform.translate(0, 0.85, 0);
-			parts.push(platform);
-			for (const px of [-3.9, 0.0, 3.9]) {
-				for (const pz of [-4.8, 0.0, 4.8]) {
-					const piling = this._paintGeoColor(new THREE.CylinderGeometry(0.18, 0.20, 4.8, 6), 0x3d2b1b);
-					piling.translate(px, -1.5, pz);
-					parts.push(piling);
+			const deck = this._paintGeoColor(new THREE.BoxGeometry(14.4, 0.35, 18.4), 0x5c432d);
+			deck.translate(0, 0.85, 0);
+			const body = this._paintGeoColor(new THREE.BoxGeometry(14.0, 3.6, 18.0), 0x7d654d);
+			body.translate(0, 2.80, 0);
+			const roof = this._paintGeoColor(new THREE.BoxGeometry(14.8, 0.45, 18.8), 0x3b3530);
+			roof.translate(0, 4.80, 0);
+			const door = this._paintGeoColor(new THREE.BoxGeometry(2.4, 2.6, 0.18), 0x362214);
+			door.translate(0, 2.30, -9.02);
+			const posts = [];
+			for (const px of [-6.6, 0.0, 6.6]) {
+				for (const pz of [-8.6, 0.0, 8.6]) {
+					const post = this._paintGeoColor(new THREE.CylinderGeometry(0.24, 0.26, 4.8, 6), 0x3d2b1c);
+					post.translate(px, -1.5, pz);
+					posts.push(post);
 				}
 			}
-			const hall = this._paintGeoColor(new THREE.BoxGeometry(8.0, 3.1, 10.0), 0x876747);
-			hall.translate(0, 2.52, 0);
-			const gable = this._paintGeoColor(this._makeGablePrism(8.0, 1.85, 10.0), 0x78593b);
-			gable.translate(0, 4.07, 0);
-			const roof = this._paintGeoColor(this._makeGablePrism(8.8, 2.05, 10.6), 0x3d4852);
-			roof.translate(0, 4.03, 0);
-			parts.push(hall, gable, roof);
-			return this._mergeSimpleGeometries(parts);
+			const plaque = this._paintGeoColor(new THREE.BoxGeometry(0.46, 0.28, 0.05), 0xb88b4a);
+			plaque.translate(1.58, 2.45, -9.02);
+			return this._mergeSimpleGeometries([deck, body, roof, door, plaque, ...posts]);
+
 		}
+
 		if (key === 'geom_cargo_stack') {
 			const c1 = this._paintGeoColor(new THREE.BoxGeometry(0.95, 0.95, 0.95), 0x8c6843);
 			c1.translate(-0.35, 0.475, 0.1);

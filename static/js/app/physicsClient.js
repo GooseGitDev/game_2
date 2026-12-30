@@ -257,8 +257,9 @@ export class PhysicsClient {
 			const relZ = nextZ - room.anchorZ;
 			let lx = relX * cosR - relZ * sinR;
 			let lz = relX * sinR + relZ * cosR;
-			const limW = Math.max(0.5, room.iw - rad);
-			const limD = Math.max(0.5, room.id - rad);
+			const limW = Math.max(0.5, room.iw - (rad + 0.36));
+			const limD = Math.max(0.5, room.id - (rad + 0.36));
+
 			lx = Math.max(-limW, Math.min(limW, lx));
 			lz = Math.max(-limD, Math.min(limD, lz));
 			nextX = room.anchorX + (lx * cosR + lz * sinR);

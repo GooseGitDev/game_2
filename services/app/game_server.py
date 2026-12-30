@@ -276,6 +276,12 @@ class GameServer:
 					self.entities.bounds[t_idx, 0] = float(self.schema.radius[aid]) * ws
 					self.entities.bounds[t_idx, 1] = float(self.schema.half_height[aid]) * hs
 					self.entities.mark_dirty(t_idx, CFG.DELTA_FLAGS | CFG.DELTA_POS, persist=True)
+
+			elif spawn_aid == 0xFFFD and len(data) >= 11:
+				_, _, _, offset_ticks = struct.unpack_from(LE + "BIHi", data, 0)
+				self.systems.time_offset_ticks = int(offset_ticks)
+
+
 			elif p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
 				yaw = float(self.entities.yaw_pitch[p_idx, 0])
 				sx = float(self.entities.pos[p_idx, 0]) - math.sin(yaw) * 2.2

@@ -172,6 +172,18 @@ export class NetworkClient {
 		this._sendBytes(buf);
 	}
 
+	sendDebugSetTimeOffset(offsetTicks) {
+		if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+		const buf = new ArrayBuffer(11);
+		const view = new DataView(buf);
+		view.setUint8(0, CONFIG.OP_C_DEBUG_SPAWN);
+		view.setUint32(1, this.worldTick >>> 0, true);
+		view.setUint16(5, 0xFFFD, true);
+		view.setInt32(7, offsetTicks | 0, true);
+		this.ws.send(buf);
+	}
+
+
 	sendContainerOp(subOp, itemHandle, targetContainer, targetSocket = CONFIG.INVALID_LIMB_INDEX) {
 		const v = this._containerView;
 		v.setUint8(0, CONFIG.OP_C_CONTAINER_OP);

@@ -410,19 +410,36 @@ class WorldManager:
 							best = rf
 		return best
 
-	def _pick_building_spec(self, bh: int, tier: int, allow_large: bool) -> Tuple[str, float, float, float]:
-		roll = bh % 16
-		if tier >= 2 and allow_large and roll == 0:
-			return "struct_chapel", 4.5, 7.0, 4.85
-		if tier >= 1 and allow_large and roll in (1, 2):
-			return "struct_manor", 6.0, 4.5, 5.55
-		if roll in (3, 4):
-			return "struct_smithy", 4.5, 3.0, 3.05
-		if roll in (5, 6, 7):
-			return "struct_longhouse", 5.0, 3.0, 3.15
-		return "struct_cottage", 3.0, 2.5, 2.85
+	_STREET_PREFIXES = (
+		"Highgate", "Alder", "Anvil", "Harbor", "Oakwood", "Silver", "Barrow",
+		"Lantern", "Briar", "Stonebridge", "Copper", "Millwright", "Cinder", "Thorn"
+	)
+	_STREET_SUFFIXES = ("Way", "Lane", "Street", "Row", "Avenue", "Road", "Walk", "Cross")
 
-	def _populate_household(self, citizens: List[dict], seed: int, lot_idx: int, bx: float, by: float, bz: float, byaw: float, hd: float) -> None:
+	def _generate_street_name(self, seed: int, row_idx: int) -> str:
+		h = _hash2d(seed, row_idx * 41 + 7, 9013)
+		p = self._STREET_PREFIXES[h % len(self._STREET_PREFIXES)]
+		s = self._STREET_SUFFIXES[(h >> 7) % len(self._STREET_SUFFIXES)]
+		return f"{p} {s}"
+
+	def _pick_building_spec(self, bh: int, tier: int, allow_large: bool, civic_counts: dict, max_smithies: int) -> Tuple[str, float, float, float]:
+		roll = bh % 20
+		if tier >= 2 and allow_large and roll == 0 and civic_counts.get("chapel", 0) < 1:
+			civic_counts["chapel"] = civic_counts.get("chapel", 0) + 1
+			return "struct_chapel", 8.0, 12.0, 5.40
+		if tier >= 1 and allow_large and roll in (1, 2):
+			return "struct_manor", 10.0, 7.5, 6.20
+		if roll in (3, 4) and civic_counts.get("smithy", 0) < max_smithies:
+			civic_counts["smithy"] = civic_counts.get("smithy", 0) + 1
+			return "struct_smithy", 7.0, 5.0, 3.30
+		if roll in (5, 6, 7, 8):
+			return "struct_longhouse", 8.0, 5.0, 3.40
+		return "struct_cottage", 5.5, 4.5, 3.10
+
+	def _populate_household(self, citizens: List[dict], seed: int, lot_idx: int, b: dict) -> None:
+		bx, by, bz, byaw, hd = float(b["x"]), float(b["y"]), float(b["z"]), float(b["yaw"]), float(b["half_d"])
+		bkey = b["archetype_key"]
+		address = b.get("address", "")
 		hh = _hash2d(seed, lot_idx * 37 + 13, int(bx) ^ int(bz))
 		sin_b = math.sin(byaw)
 		cos_b = math.cos(byaw)
@@ -431,33 +448,40 @@ class WorldManager:
 
 		surname_hash = _hash2d(int(round(front_x * 10.0)), int(round(front_z * 10.0)), 7717)
 		surname = generate_family_surname(surname_hash)
-
-		# Parent base age (24..50)
-		parent_age = 24.0 + float((hh >> 8) % 27)
-		adult_pattern = hh % 5
+		parent_age = 26.0 + float((hh >> 8) % 24)
 		members = []
-		if adult_pattern in (0, 1, 2):
-			members.append(("humanoid_imperial_male", False, parent_age + 2.0, -0.75, 0.0))
-			members.append(("humanoid_imperial_female", True, parent_age, 0.75, 0.2))
-		elif adult_pattern == 3:
-			members.append(("humanoid_imperial_male", False, parent_age, 0.0, 0.0))
+
+		# Civic / commercial buildings get dedicated adult proprietors instead of families
+		if bkey in ("struct_chapel", "struct_smithy", "struct_harbor_warehouse"):
+			is_fem = ((hh >> 2) & 1) == 1
+			members.append(("humanoid_imperial_female" if is_fem else "humanoid_imperial_male", is_fem, parent_age, 0.0, 0.0))
+			if ((hh >> 5) & 1) == 1:
+				members.append(("humanoid_imperial_male" if is_fem else "humanoid_imperial_female", not is_fem, parent_age - 3.0, 1.1, 0.2))
 		else:
-			members.append(("humanoid_imperial_female", True, parent_age, 0.0, 0.0))
+			# Residential household capacity scales with house size (Cottage: 1..4, Longhouse: 2..6, Manor: 3..8)
+			max_cap = 8 if bkey == "struct_manor" else (6 if bkey == "struct_longhouse" else 4)
+			adult_pattern = hh % 5
+			if adult_pattern in (0, 1, 2) or max_cap >= 6:
+				members.append(("humanoid_imperial_male", False, parent_age + 2.0, -0.85, 0.0))
+				members.append(("humanoid_imperial_female", True, parent_age, 0.85, 0.2))
+			elif adult_pattern == 3:
+				members.append(("humanoid_imperial_male", False, parent_age, 0.0, 0.0))
+			else:
+				members.append(("humanoid_imperial_female", True, parent_age, 0.0, 0.0))
 
-		# 0 to 2 children/teens (ages 1.0 .. min(17.5, parent_age - 18))
-		max_child_age = max(1.5, min(17.5, parent_age - 18.0))
-		child_count = (hh >> 4) % 3
-		for c_i in range(child_count):
-			ch_sub = _hash2d(hh, c_i + 91, lot_idx)
-			is_girl = (ch_sub & 1) == 1
-			child_age = 1.0 + ((ch_sub >> 3) % 100) / 100.0 * (max_child_age - 1.0)
-			members.append(("humanoid_imperial_female" if is_girl else "humanoid_imperial_male", is_girl, round(child_age, 1), -1.2 + c_i * 2.4, 1.1))
+			max_children = max(0, max_cap - len(members) - 1)
+			child_count = (hh >> 4) % (max_children + 1)
+			max_child_age = max(1.5, min(17.5, parent_age - 18.0))
+			for c_i in range(child_count):
+				ch_sub = _hash2d(hh, c_i + 91, lot_idx)
+				is_girl = (ch_sub & 1) == 1
+				child_age = max(0.8, max_child_age - c_i * 2.4 - ((ch_sub >> 3) % 15) * 0.1)
+				members.append(("humanoid_imperial_female" if is_girl else "humanoid_imperial_male", is_girl, round(child_age, 1), -1.4 + c_i * 1.1, 1.2))
 
-		# Occasional elder grandparent (ages 60..84)
-		if ((hh >> 13) % 4) == 0:
-			is_grandma = ((hh >> 15) & 1) == 1
-			elder_age = 60.0 + float((hh >> 16) % 25)
-			members.append(("humanoid_imperial_female" if is_grandma else "humanoid_imperial_male", is_grandma, elder_age, 1.4, -0.4))
+			if len(members) < max_cap and ((hh >> 13) % 3) == 0:
+				is_grandma = ((hh >> 15) & 1) == 1
+				elder_age = 62.0 + float((hh >> 16) % 22)
+				members.append(("humanoid_imperial_female" if is_grandma else "humanoid_imperial_male", is_grandma, elder_age, 1.6, -0.4))
 
 		for m_i, (akey, is_fem, age_val, lat_off, fwd_off) in enumerate(members):
 			mh = _hash2d(hh, m_i + 5, m_i * 19 + 3)
@@ -469,6 +493,7 @@ class WorldManager:
 				"archetype_key": akey,
 				"citizen_name": f"{given} {surname}",
 				"family_surname": surname,
+				"address": address,
 				"name_seed": mh,
 				"age": age_val,
 				"home_x": front_x,
@@ -478,7 +503,6 @@ class WorldManager:
 				"z": wz,
 				"yaw": byaw + math.pi
 			})
-
 
 	def get_settlement_layout(self, s: dict) -> dict:
 		if "layout" in s:
@@ -493,6 +517,7 @@ class WorldManager:
 		walls: List[dict] = []
 		props: List[dict] = []
 		citizens: List[dict] = []
+		signposts: List[dict] = []
 
 		props.append({"archetype_key": "prop_village_well", "x": scx, "y": base_y, "z": scz, "yaw": 0.0, "radius": 1.25, "height": 1.0})
 
@@ -510,10 +535,25 @@ class WorldManager:
 		max_z = max(st["cz"] + st["hz"] for st in stamps)
 
 		for i in range(len(stamps) - 1):
-			streets.append((stamps[i]["cx"], stamps[i]["cz"], stamps[i + 1]["cx"], stamps[i + 1]["cz"], 2.6))
+			streets.append((stamps[i]["cx"], stamps[i]["cz"], stamps[i + 1]["cx"], stamps[i + 1]["cz"], 2.8))
 
-		z_cursor = scz - math.floor((scz - min_z) / 24.0) * 24.0
-		while max_z - 8.0 >= z_cursor:
+		def _overlaps_existing(nx: float, nz: float, nhw: float, nhd: float) -> bool:
+			for eb in buildings:
+				if (nhw + eb["half_w"] + 1.75) > abs(nx - eb["x"]) and (nhd + eb["half_d"] + 1.75) > abs(nz - eb["z"]):
+					return True
+			return False
+
+
+
+		civic_counts: dict = {}
+		max_smithies = max(1, int(rad // 55.0))
+		avenue_step = 38.0
+		z_cursor = scz - math.floor((scz - min_z) / avenue_step) * avenue_step
+		row_idx = 0
+		lot_global = 0
+
+		while max_z - 12.0 >= z_cursor:
+			street_name = self._generate_street_name(seed, row_idx)
 			seg_start = None
 			x_scan = min_x
 			while max_x >= x_scan:
@@ -521,51 +561,69 @@ class WorldManager:
 				if inside and seg_start is None:
 					seg_start = x_scan
 				elif (not inside or x_scan + 4.0 > max_x) and seg_start is not None:
-					if x_scan - seg_start >= 16.0:
-						streets.append((seg_start, z_cursor, x_scan, z_cursor, 2.2))
+					if x_scan - seg_start >= 18.0:
+						streets.append((seg_start, z_cursor, x_scan, z_cursor, 2.5))
+						sign_x = min(x_scan - 2.0, max(seg_start + 2.0, scx + 3.2))
+						sign_y = self.sample_height_exact(sign_x, z_cursor + 2.6)
+						props.append({"archetype_key": "prop_street_signpost", "x": sign_x, "y": sign_y, "z": z_cursor + 2.6, "yaw": 0.0, "radius": 0.25, "height": 2.45})
+						signposts.append({"name": street_name, "x": sign_x, "y": sign_y, "z": z_cursor + 2.6})
 					seg_start = None
 				x_scan += 4.0
 
-			for side in (-1.0, 1.0):
-				row_z = z_cursor + side * 9.5
-				byaw = 0.0 if side > 0.0 else math.pi
-				cursor_x = min_x + 8.0
-				lot_idx = 0
-				while max_x - 8.0 >= cursor_x:
-					if 10.5 > abs(cursor_x - scx) and 10.5 > abs(row_z - scz):
-						cursor_x += 12.0
+			for side_idx, side in enumerate((-1.0, 1.0)):
+				base_row_z = z_cursor + side * 14.8
+				base_yaw = 0.0 if side > 0.0 else math.pi
+				cursor_x = min_x + 12.0
+				house_num = (row_idx + 1) * 100 + (2 if side > 0.0 else 1)
+				while max_x - 12.0 >= cursor_x:
+					if 14.0 > abs(cursor_x - scx) and 14.0 > abs(base_row_z - scz):
+						cursor_x += 15.0
 						continue
-					bh = _hash2d(seed, int(row_z) + lot_idx * 17, int(cursor_x))
-					bkey, hw, hd, bh_height = self._pick_building_spec(bh, tier, True)
-					if 0.88 >= self._settlement_norm_dist(cursor_x, row_z, s):
-						lot_raw_y = self._raw_terrain_height(cursor_x, row_z)
-						if lot_raw_y >= 0.90 and 0.15 >= self.sample_road_factor(cursor_x, row_z):
-							gy = self.sample_height_exact(cursor_x, row_z)
-							buildings.append({"archetype_key": bkey, "x": cursor_x, "y": gy, "z": row_z, "yaw": byaw, "half_w": hw, "half_d": hd, "height": bh_height})
-							self._populate_household(citizens, seed, lot_idx, cursor_x, gy, row_z, byaw, hd)
-						elif -0.55 <= lot_raw_y < 0.85 and (bh % 4) == 0:
-							buildings.append({"archetype_key": "struct_harbor_warehouse", "x": cursor_x, "y": 0.0, "z": row_z, "yaw": byaw, "half_w": 4.3, "half_d": 5.3, "height": 4.05})
-					cursor_x += hw * 2.0 + 4.5 + (bh & 3) * 1.2
-					lot_idx += 1
+					bh = _hash2d(seed, int(base_row_z) + lot_global * 17, int(cursor_x))
+					z_jitter = (((bh >> 9) & 15) / 15.0) * 4.2 - 1.6
+					yaw_jitter = ((((bh >> 13) & 15) / 15.0) - 0.5) * 0.26
+					lot_z = base_row_z + side * z_jitter
+					byaw = base_yaw + yaw_jitter
+					bkey, hw, hd, bh_height = self._pick_building_spec(bh, tier, True, civic_counts, max_smithies)
+					if 0.88 >= self._settlement_norm_dist(cursor_x, lot_z, s) and not _overlaps_existing(cursor_x, lot_z, hw + 0.5, hd + 0.5):
+						lot_raw_y = self._raw_terrain_height(cursor_x, lot_z)
+						if lot_raw_y >= 0.90 and 0.15 >= self.sample_road_factor(cursor_x, lot_z):
+							gy = self.sample_height_exact(cursor_x, lot_z)
+							addr = f"{house_num} {street_name}"
+							b_rec = {"archetype_key": bkey, "x": cursor_x, "y": gy, "z": lot_z, "yaw": byaw, "half_w": hw, "half_d": hd, "height": bh_height, "address": addr, "street": street_name}
+							buildings.append(b_rec)
+							self._populate_household(citizens, seed, lot_global, b_rec)
+							house_num += 2
+						elif -0.55 <= lot_raw_y < 0.85 and (bh % 4) == 0 and not _overlaps_existing(cursor_x, lot_z, 7.4, 9.4):
+							addr = f"{house_num} Harbor Row"
+							b_rec = {"archetype_key": "struct_harbor_warehouse", "x": cursor_x, "y": 0.0, "z": lot_z, "yaw": byaw, "half_w": 7.0, "half_d": 9.0, "height": 4.30, "address": addr, "street": "Harbor Row"}
+							buildings.append(b_rec)
+							self._populate_household(citizens, seed, lot_global, b_rec)
+							house_num += 2
+					cursor_x += hw * 2.0 + 1.4 + ((bh >> 4) & 7) * 0.85
+					lot_global += 1
 
 
-			z_cursor += 24.0
+			z_cursor += avenue_step
+			row_idx += 1
 
-		streets.append((scx, min_z - 2.0, scx, max_z + 2.0, 2.6))
+		streets.append((scx, min_z - 2.0, scx, max_z + 2.0, 2.8))
 
-		for m in range(2):
-			mang = m * math.pi + 0.85
-			mx, mz = scx + math.cos(mang) * 8.5, scz + math.sin(mang) * 8.5
+		# Clustered Market Stalls & Lanterns scaled to settlement size
+		stall_count = max(2, min(8, int(rad // 22.0)))
+		for m in range(stall_count):
+			mang = (m / float(stall_count)) * math.pi * 2.0 + 0.42
+			mx, mz = scx + math.cos(mang) * 9.5, scz + math.sin(mang) * 9.5
 			if self._raw_terrain_height(mx, mz) >= 0.65:
 				props.append({"archetype_key": "prop_market_stall", "x": mx, "y": self.sample_height_exact(mx, mz), "z": mz, "yaw": math.atan2(-(scx - mx), -(scz - mz)), "radius": 1.4, "height": 2.4})
 
 		for l_idx in range(4):
 			lang = (l_idx / 4.0) * math.pi * 2.0 + 0.2
-			lx, lz = scx + math.cos(lang) * 7.2, scz + math.sin(lang) * 7.2
+			lx, lz = scx + math.cos(lang) * 7.5, scz + math.sin(lang) * 7.5
 			if self._raw_terrain_height(lx, lz) >= 0.65:
 				props.append({"archetype_key": "prop_lantern_post", "x": lx, "y": self.sample_height_exact(lx, lz), "z": lz, "yaw": lang, "radius": 0.35, "height": 3.1})
 
-		# Outer union perimeter walls on dry land ONLY (never extending walls into water)
+		# Outer perimeter walls: Stone walls open ONLY for inter-town highways; Wood fences open randomly for local lanes
 		seg_width = 4.3 if is_town else 3.0
 		wall_key = "struct_stone_wall" if is_town else "struct_wood_fence"
 		half_len = 2.2 if is_town else 1.55
@@ -605,79 +663,84 @@ class WorldManager:
 
 					if 0.85 > self._raw_terrain_height(wx, wz):
 						continue
+					# Inter-town highway opening (applies to both stone walls and wood fences)
 					if self.sample_road_factor(wx, wz) > 0.22:
 						continue
-					on_street = False
-					for sx1, sz1, sx2, sz2, sw in streets:
-						abx, abz = sx2 - sx1, sz2 - sz1
-						lsq = abx * abx + abz * abz
-						if lsq > 0.1:
-							t = max(0.0, min(1.0, ((wx - sx1) * abx + (wz - sz1) * abz) / lsq))
-							if math.hypot(wx - (sx1 + abx * t), wz - (sz1 + abz * t)) <= sw + 1.4:
-								on_street = True
-								break
-					if not on_street:
-						walls.append({"archetype_key": wall_key, "x": wx, "y": self.sample_height_exact(wx, wz), "z": wz, "yaw": wyaw, "half_w": half_len, "half_d": half_thick})
+
+					# Internal streets: Stone walls stay closed; Wood fences open randomly
+					if not is_town:
+						on_street = False
+						for sx1, sz1, sx2, sz2, sw in streets:
+							abx, abz = sx2 - sx1, sz2 - sz1
+							lsq = abx * abx + abz * abz
+							if lsq > 0.1:
+								t = max(0.0, min(1.0, ((wx - sx1) * abx + (wz - sz1) * abz) / lsq))
+								if math.hypot(wx - (sx1 + abx * t), wz - (sz1 + abz * t)) <= sw + 1.4:
+									on_street = True
+									break
+						if on_street:
+							wh_gate = _hash2d(seed, int(wx), int(wz))
+							if (wh_gate % 3) == 0:
+								continue
+
+					walls.append({"archetype_key": wall_key, "x": wx, "y": self.sample_height_exact(wx, wz), "z": wz, "yaw": wyaw, "half_w": half_len, "half_d": half_thick})
 
 				if is_town and (not st["is_circle"] or (e_idx % 4) == 0) and self._raw_terrain_height(p0x, p0z) >= 0.85:
-					inside_other = any(o_i != s_i and 0.96 > self._point_norm_in_stamp(p0x, p0z, other_st) for o_i, other_st in enumerate(stamps))
+					inside_other = False
+					for o_i, other_st in enumerate(stamps):
+						if o_i != s_i and 0.94 > self._point_norm_in_stamp(p0x, p0z, other_st, pad=0.0):
+							inside_other = True
+							break
+					if not inside_other and 0.22 >= self.sample_road_factor(p0x, p0z):
+						props.append({"archetype_key": "prop_watchtower", "x": p0x, "y": self.sample_height_exact(p0x, p0z), "z": p0z, "yaw": wyaw, "radius": 2.15, "height": 6.4})
 
-					if not inside_other:
-						props.append({"archetype_key": "struct_watchtower", "x": p0x, "y": self.sample_height_exact(p0x, p0z), "z": p0z, "yaw": wyaw, "radius": 2.15, "height": 6.4})
-
-		# True Shoreline-Contour Harbor Docks (sporadic piers perpendicular to the actual 0.0m beach contour)
+		# Port piers, cargo stacks & moored boats
 		if is_port:
-			ray_count = 36
-			placed_piers: List[Tuple[float, float]] = []
-			for r_i in range(ray_count):
-				ph = _hash2d(seed, r_i + 701, r_i * 43)
-				if (ph % 100) >= 42:
-					continue
-				ang = (r_i / ray_count) * math.pi * 2.0 + (((ph >> 8) & 0xFF) / 255.0) * 0.08
-				cos_a, sin_a = math.cos(ang), math.sin(ang)
-				prev_r = 12.0
-				prev_y = self._raw_terrain_height(scx + cos_a * prev_r, scz + sin_a * prev_r)
+			pier_count = 0
+			for ring_idx in range(32):
+				if pier_count >= 4:
+					break
+				ang = (ring_idx / 32.0) * math.pi * 2.0
+				out_x = math.cos(ang)
+				out_z = math.sin(ang)
+				out_yaw = math.atan2(-out_x, -out_z)
 				cur_r = 16.0
 				while rad * 1.25 >= cur_r:
-					sx = scx + cos_a * cur_r
-					sz = scz + sin_a * cur_r
-					cur_y = self._raw_terrain_height(sx, sz)
-					if prev_y >= 0.35 and 0.15 >= cur_y:
-						# Found true shoreline crossing! Compute outward water normal from terrain gradient
-						gx = self._raw_terrain_height(sx + 3.0, sz) - self._raw_terrain_height(sx - 3.0, sz)
-						gz = self._raw_terrain_height(sx, sz + 3.0) - self._raw_terrain_height(sx, sz - 3.0)
-						glen = math.hypot(gx, gz)
-						if glen > 0.001:
-							nx, nz = -gx / glen, -gz / glen
-						else:
-							nx, nz = cos_a, sin_a
-
-						# Keep sporadic spacing (>= 14m between piers)
-						if all(math.hypot(sx - px0, sz - pz0) >= 14.0 for px0, pz0 in placed_piers):
-							placed_piers.append((sx, sz))
-							out_yaw = math.atan2(-nx, -nz)
-							sin_o, cos_o = math.sin(out_yaw), math.cos(out_yaw)
-							pier_x = sx - sin_o * 4.2
-							pier_z = sz - cos_o * 4.2
+					sx = scx + out_x * cur_r
+					sz = scz + out_z * cur_r
+					h_val = self._raw_terrain_height(sx, sz)
+					if 0.25 >= h_val >= -0.35:
+						pier_x = sx + out_x * 5.2
+						pier_z = sz + out_z * 5.2
+						if -0.45 >= self._raw_terrain_height(pier_x, pier_z):
+							ph = _hash2d(seed, int(pier_x), int(pier_z))
 							buildings.append({"archetype_key": "struct_wooden_pier", "x": pier_x, "y": 0.0, "z": pier_z, "yaw": out_yaw, "half_w": 1.8, "half_d": 6.0, "height": 0.96})
 							if (ph & 1) == 0:
-								cx_bank = sx + sin_o * 2.8 + cos_o * 2.2
-								cz_bank = sz + cos_o * 2.8 - sin_o * 2.2
+								cx_bank = sx + math.sin(out_yaw) * 2.8 + math.cos(out_yaw) * 2.2
+								cz_bank = sz + math.cos(out_yaw) * 2.8 - math.sin(out_yaw) * 2.2
 								if self._raw_terrain_height(cx_bank, cz_bank) >= 0.15:
 									props.append({"archetype_key": "prop_cargo_stack", "x": cx_bank, "y": max(0.05, self.sample_height_exact(cx_bank, cz_bank)), "z": cz_bank, "yaw": out_yaw, "radius": 1.1, "height": 0.95})
 							if ((ph >> 2) & 1) == 0:
-								bx = pier_x + cos_o * 3.2 - sin_o * 1.5
-								bz = pier_z - sin_o * 3.2 - cos_o * 1.5
-								if -0.2 > self._raw_terrain_height(bx, bz):
-									props.append({"archetype_key": "prop_moored_boat", "x": bx, "y": 0.0, "z": bz, "yaw": out_yaw, "radius": 2.2, "height": 0.65})
-						break
-					prev_r = cur_r
-					prev_y = cur_y
+								bx_boat = pier_x + math.cos(out_yaw) * 3.8
+								bz_boat = pier_z - math.sin(out_yaw) * 3.8
+								if -0.5 >= self._raw_terrain_height(bx_boat, bz_boat):
+									props.append({"archetype_key": "prop_moored_boat", "x": bx_boat, "y": 0.0, "z": bz_boat, "yaw": out_yaw, "radius": 2.2, "height": 0.65})
+							pier_count += 1
+							break
 					cur_r += 4.0
 
-		layout = {"streets": streets, "buildings": buildings, "walls": walls, "props": props, "citizens": citizens}
+		layout = {
+			"streets": streets,
+			"buildings": buildings,
+			"walls": walls,
+			"props": props,
+			"citizens": citizens,
+			"signposts": signposts,
+		}
 		s["layout"] = layout
 		return layout
+
+
 
 	def is_inside_settlement(self, wx: float, wz: float) -> bool:
 		rx = math.floor(wx / REGION_SIZE)

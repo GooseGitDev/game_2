@@ -58,37 +58,67 @@ export class RenderClient {
 		this.renderer.setSize(w, h, false);
 	}
 
+	getDayFraction(worldTick) {
+		const sub = CONFIG.WORLD_SUBTICKS_PER_DAY;
+		const off = this.timeOffsetTicks || 0;
+		const wrapped = (((worldTick + 18000 + off) % sub) + sub) % sub;
+		return wrapped / sub;
+	}
+
+	getFormattedClock(worldTick) {
+		const frac = this.getDayFraction(worldTick);
+		const totalMins = Math.floor(frac * 24 * 60);
+		const hh = Math.floor(totalMins / 60) % 24;
+		const mm = totalMins % 60;
+		const ampm = hh >= 12 ? 'PM' : 'AM';
+		const h12 = (hh % 12) === 0 ? 12 : (hh % 12);
+		return `${String(h12).padStart(2, '0')}:${String(mm).padStart(2, '0')} ${ampm}`;
+	}
+
 	updateSkyAndLighting(worldTick, camLocalPos) {
-		const dayFrac = ((worldTick + 18000) % CONFIG.WORLD_SUBTICKS_PER_DAY) / CONFIG.WORLD_SUBTICKS_PER_DAY;
+		const dayFrac = this.getDayFraction(worldTick);
 		const sunAngle = (dayFrac - 0.25) * Math.PI * 2.0;
 		const sunHeight = Math.sin(sunAngle);
 		const sunHoriz = Math.cos(sunAngle);
 
 		this.sunLight.position.set(
-			camLocalPos.x + sunHoriz * 90.0,
+			camLocalPos.x + sunHoriz * 95.0,
 			camLocalPos.y + Math.max(8.0, sunHeight * 120.0),
 			camLocalPos.z + 35.0
 		);
 		this.sunLight.target.position.copy(camLocalPos);
 
-		const dayFactor = Math.max(0.08, Math.min(1.0, (sunHeight + 0.25) * 1.1));
-		this.sunLight.intensity = dayFactor * 1.5;
-		this.hemiLight.intensity = 0.22 + dayFactor * 0.65;
+		const dayFactor = Math.max(0.06, Math.min(1.0, (sunHeight + 0.22) * 1.15));
+		// Golden hour warmth near horizon (-0.18 < sunHeight < 0.25)
+		const twilight = Math.max(0.0, 1.0 - Math.abs(sunHeight - 0.03) * 4.2);
+
+		this.sunLight.intensity = dayFactor * 1.55;
+		this.sunLight.color.setRGB(
+			1.0,
+			0.95 - twilight * 0.28,
+			0.88 - twilight * 0.45
+		);
+		this.hemiLight.intensity = 0.16 + dayFactor * 0.68;
 
 		const camWorldY = camLocalPos.y + this.world.floatingOrigin[1];
-		if (0.0 > camWorldY) {
+		if (this.world.activeInterior && this.world.activeInterior.useOffset) {
+			this.scene.background.setRGB(0.03, 0.03, 0.04);
+			this.scene.fog.color.setRGB(0.03, 0.03, 0.04);
+			this.scene.fog.density = this._baseFogDensity;
+		} else if (0.0 > camWorldY) {
 			this.scene.background.setRGB(0.05, 0.19, 0.28);
 			this.scene.fog.color.setRGB(0.05, 0.19, 0.28);
 			this.scene.fog.density = Math.max(this._baseFogDensity, 0.032);
 		} else {
-			const r = 0.05 + dayFactor * 0.44;
-			const g = 0.07 + dayFactor * 0.52;
-			const b = 0.12 + dayFactor * 0.56;
+			const r = 0.03 + dayFactor * 0.44 + twilight * 0.28;
+			const g = 0.04 + dayFactor * 0.53 + twilight * 0.11;
+			const b = 0.09 + dayFactor * 0.59 - twilight * 0.04;
 			this.scene.background.setRGB(r, g, b);
 			this.scene.fog.color.setRGB(r, g, b);
 			this.scene.fog.density = this._baseFogDensity;
 		}
 	}
+
 
 
 
@@ -232,6 +262,8 @@ export class RenderClient {
 			}
 		}
 
+		const localInSkyCell = localPlayerIdx > 0 && this.entities.pos[localPlayerIdx * 3 + 1] > 1000.0;
+
 		for (let idx = 1; idx !== hwm; idx++) {
 			const f = flagsArr[idx];
 			if ((f & CONFIG.FLAG_ACTIVE) === 0 || (f & CONFIG.FLAG_RENDERABLE) === 0) continue;
@@ -253,6 +285,11 @@ export class RenderClient {
 			const q4 = idx * 4;
 			const wx = this.entities.pos[p3];
 			const wy = this.entities.pos[p3 + 1];
+			if (localInSkyCell && 1000.0 > wy) {
+				if (rig) rig.root.visible = false;
+				continue;
+			}
+
 			const wz = this.entities.pos[p3 + 2];
 			const isGrounded = (f & CONFIG.FLAG_GROUNDED) !== 0;
 			const isDeadOrSleeper = (f & (CONFIG.FLAG_DEAD | CONFIG.FLAG_SLEEPER)) !== 0;

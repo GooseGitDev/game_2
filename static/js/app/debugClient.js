@@ -236,6 +236,18 @@ export class DebugClient {
 			}
 		}));
 
+		body.appendChild(this._makeSlider('Time of Day (Hr)', 0.0, 24.0, 0.25, 6.0, (val) => {
+			const sub = CONFIG.WORLD_SUBTICKS_PER_DAY;
+			const curTick = this.game.network.worldTick || 0;
+			const targetSub = Math.round((val / 24.0) * sub);
+			const baseSub = (curTick + 18000) % sub;
+			const offsetTicks = targetSub - baseSub;
+			this.game.render.timeOffsetTicks = offsetTicks;
+			if (this.game.network.sendDebugSetTimeOffset) {
+				this.game.network.sendDebugSetTimeOffset(offsetTicks);
+			}
+		}));
+
 
 
 
@@ -396,10 +408,12 @@ export class DebugClient {
 			`FPS: ${this.fps} | RTT: ${net.rttMs.toFixed(1)}ms`,
 			`Tick: ${net.worldTick} | Ents: ${ent.activeCount}`,
 			`Pos: ${px.toFixed(1)}, ${py.toFixed(1)}, ${pz.toFixed(1)}`,
+			`Time: ${this.game.render.getFormattedClock(net.worldTick || 0)}`,
 			`Chunk: ${cx}, ${cz} | Region: ${settTag}`,
 			`Chunks: ${world.chunks.size} | Rigs: ${this.game.render.rigs.size}`,
 			`Net RX/TX: ${(net.bytesRx / 1024).toFixed(1)}K / ${(net.bytesTx / 1024).toFixed(1)}K`
 		].join('\n');
+
 	}
 
 	_refreshInspector() {
@@ -506,6 +520,56 @@ export class DebugClient {
 					return;
 				}
 			}
+
+			for (const sp of (layout.signposts || [])) {
+				const vx = sp.x - wx0;
+				const vy = (sp.y + 1.6) - wy0;
+				const vz = sp.z - wz0;
+				const t = vx * dir.x + vy * dir.y + vz * dir.z;
+				if (0.3 >= t || t > 8.0) continue;
+				const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+				if (0.45 >= perpSq) {
+					this.inspectorEl.textContent = `[STREET SIGNPOST]\n${sp.name}`;
+					this.inspectorEl.style.display = 'block';
+					return;
+				}
+			}
+
+			for (let bIdx = 0; bIdx < layout.buildings.length; bIdx++) {
+				const b = layout.buildings[bIdx];
+				const sinB = Math.sin(b.yaw);
+				const cosB = Math.cos(b.yaw);
+				const latOff = b.shape === 'smithy' ? -0.68 : (b.shape === 'harbor_warehouse' ? 1.58 : (b.shape === 'chapel' ? 1.22 : (b.shape === 'manor' ? 1.08 : 0.94)));
+				const fwdOff = b.halfD + 0.04;
+				const px = b.x + cosB * latOff - sinB * fwdOff;
+				const py = b.y + (b.shape === 'harbor_warehouse' ? 2.45 : (b.shape === 'chapel' ? 1.95 : 1.72));
+				const pz = b.z - sinB * latOff - cosB * fwdOff;
+
+				const vx = px - wx0;
+				const vy = py - wy0;
+				const vz = pz - wz0;
+				const t = vx * dir.x + vy * dir.y + vz * dir.z;
+				if (t > 0.2 && 6.5 >= t) {
+					const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+					if (0.14 >= perpSq) {
+						const meta = this.game.schema.idToMeta[b.aid];
+						this.inspectorEl.textContent = `[ADDRESS PLAQUE]\n${b.address || 'Unnumbered Lot'}\n(${meta ? meta.name : b.shape})`;
+						this.inspectorEl.style.display = 'block';
+						return;
+					}
+				}
+
+				const doorX = b.x - sinB * b.halfD;
+				const doorZ = b.z - cosB * b.halfD;
+				if (3.2 >= Math.hypot(wx0 - doorX, wz0 - doorZ)) {
+					const meta = this.game.schema.idToMeta[b.aid];
+					this.inspectorEl.textContent = `[DOOR] ${meta ? meta.name : b.shape}\nPress [E] to Enter Interior`;
+					this.inspectorEl.style.display = 'block';
+					return;
+				}
+			}
+
+
 
 			let bestObj = null;
 			let bestObjDist = 45.0;

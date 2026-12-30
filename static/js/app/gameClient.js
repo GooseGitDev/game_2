@@ -210,6 +210,21 @@ export class GameClient {
 		this.freeCamPos[1] += (fwdY * frame.moveY + vert) * speed * dt;
 		this.freeCamPos[2] += (fwdZ * frame.moveY + rightZ * frame.moveX) * speed * dt;
 	}
+	_flashDoorCurtain() {
+		let curtain = document.getElementById('doorTransitionCurtain');
+		if (!curtain) {
+			curtain = document.createElement('div');
+			curtain.id = 'doorTransitionCurtain';
+			curtain.style.cssText = 'position:fixed;inset:0;background:#08090c;pointer-events:none;z-index:90;opacity:1;transition:opacity 0.24s ease-out;';
+			document.body.appendChild(curtain);
+		}
+		curtain.style.transition = 'none';
+		curtain.style.opacity = '1';
+		void curtain.offsetWidth;
+		curtain.style.transition = 'opacity 0.24s ease-out';
+		curtain.style.opacity = '0';
+	}
+
 	_triggerForwardInteract(localIdx, yaw, pitch) {
 		const p3 = localIdx * 3;
 		const ox = this.entities.pos[p3];
@@ -224,6 +239,12 @@ export class GameClient {
 			const exitX = room.anchorX - rSin * room.id;
 			const exitZ = room.anchorZ - rCos * room.id;
 			if (3.4 >= Math.hypot(ox - exitX, oz - exitZ)) {
+				this._flashDoorCurtain();
+				const sinB = Math.sin(room.b.yaw);
+				const cosB = Math.cos(room.b.yaw);
+				this.entities.pos[p3] = room.b.x - sinB * (room.b.halfD + 1.15);
+				this.entities.pos[p3 + 1] = room.b.y + 0.05;
+				this.entities.pos[p3 + 2] = room.b.z - cosB * (room.b.halfD + 1.15);
 				this.world.clearActiveInterior();
 				this.network.sendInteract(4, CONFIG.NULL_ENTITY, room.rx, room.rz, 0x7FFF);
 				return;
@@ -243,8 +264,13 @@ export class GameClient {
 				const doorX = b.x - sinB * b.halfD;
 				const doorZ = b.z - cosB * b.halfD;
 				if (3.2 >= Math.hypot(ox - doorX, oz - doorZ)) {
+					this._flashDoorCurtain();
 					const useOffset = this.world.useOffsetInteriors !== false;
 					this.world.enterBuildingInterior(rx, rz, bIdx, b, useOffset);
+					const room = this.world.activeInterior;
+					this.entities.pos[p3] = room.anchorX - Math.sin(room.roomYaw) * (room.id - 0.85);
+					this.entities.pos[p3 + 1] = room.anchorY + 0.02;
+					this.entities.pos[p3 + 2] = room.anchorZ - Math.cos(room.roomYaw) * (room.id - 0.85);
 					const packedIdx = (bIdx & 0x7FFF) | (useOffset ? 0x8000 : 0);
 					this.network.sendInteract(4, CONFIG.NULL_ENTITY, rx, rz, packedIdx);
 					return;
@@ -310,6 +336,7 @@ export class GameClient {
 			this.network.sendInteract(1, CONFIG.NULL_ENTITY, cx, cz, bestObjIdx);
 		}
 	}
+
 
 }
 

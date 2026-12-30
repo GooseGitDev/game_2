@@ -72,6 +72,7 @@ export class WorldClient {
 		this.scene.add(this.worldRoot);
 
 		this.useOffsetInteriors = true;
+
 		this.activeInterior = null;
 		this._interiorGroup = null;
 
@@ -537,206 +538,206 @@ export class WorldClient {
 		return best;
 	}
 
-	getSettlementLayout(s) {
-		if (s.layout) return s.layout;
+	// getSettlementLayout(s) {
+	// 	if (s.layout) return s.layout;
 
-		const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
-		const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
-		const shapeType = (seed >>> 6) % 4;
-		const poly = this._buildPerimeterPolygon(s);
+	// 	const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
+	// 	const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
+	// 	const shapeType = (seed >>> 6) % 4;
+	// 	const poly = this._buildPerimeterPolygon(s);
 
-		const streets = [];
-		const buildings = [];
-		const walls = [];
-		const props = [];
+	// 	const streets = [];
+	// 	const buildings = [];
+	// 	const walls = [];
+	// 	const props = [];
 
-		props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25 });
+	// 	props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25 });
 
-		let isPort = false;
-		for (let chk = 0; chk !== 12; chk++) {
-			const ca = (chk / 12.0) * Math.PI * 2.0;
-			if (0.45 > M.sampleTerrainHeight(scx + Math.cos(ca) * rad, scz + Math.sin(ca) * rad, this.worldSeed)) {
-				isPort = true;
-				break;
-			}
-		}
-		s.isPort = isPort;
+	// 	let isPort = false;
+	// 	for (let chk = 0; chk !== 12; chk++) {
+	// 		const ca = (chk / 12.0) * Math.PI * 2.0;
+	// 		if (0.45 > M.sampleTerrainHeight(scx + Math.cos(ca) * rad, scz + Math.sin(ca) * rad, this.worldSeed)) {
+	// 			isPort = true;
+	// 			break;
+	// 		}
+	// 	}
+	// 	s.isPort = isPort;
 
-		if (shapeType === 0 || shapeType === 1) {
-			const hx = rad * (shapeType === 1 ? 1.38 : 1.12);
-			const hz = rad * (shapeType === 1 ? 0.64 : 0.88);
-			streets.push([scx - hx - 4.0, scz, scx + hx + 4.0, scz, 2.8]);
-			streets.push([scx, scz - hz - 4.0, scx, scz + hz + 4.0, 2.8]);
+	// 	if (shapeType === 0 || shapeType === 1) {
+	// 		const hx = rad * (shapeType === 1 ? 1.38 : 1.12);
+	// 		const hz = rad * (shapeType === 1 ? 0.64 : 0.88);
+	// 		streets.push([scx - hx - 4.0, scz, scx + hx + 4.0, scz, 2.8]);
+	// 		streets.push([scx, scz - hz - 4.0, scx, scz + hz + 4.0, 2.8]);
 
-			const stepZ = 24.0;
-			const zLanes = [0.0];
-			for (let k = 1; hz - 12.0 >= k * stepZ; k++) {
-				zLanes.push(-k * stepZ, k * stepZ);
-			}
+	// 		const stepZ = 24.0;
+	// 		const zLanes = [0.0];
+	// 		for (let k = 1; hz - 12.0 >= k * stepZ; k++) {
+	// 			zLanes.push(-k * stepZ, k * stepZ);
+	// 		}
 
-			for (const zl of zLanes) {
-				if (Math.abs(zl) > 1.0) {
-					streets.push([scx - hx + 6.0, scz + zl, scx + hx - 6.0, scz + zl, 2.1]);
-				}
-				for (const side of [-1.0, 1.0]) {
-					const rowZ = scz + zl + side * 9.5;
-					if (Math.abs(rowZ - scz) > hz - 8.5) continue;
-					const byaw = side > 0.0 ? 0.0 : Math.PI;
-					let cursorX = scx - hx + 11.0;
-					let lotIdx = 0;
-					while (scx + hx - 11.0 >= cursorX) {
-						if (11.0 > Math.abs(cursorX - scx)) {
-							cursorX += 12.0;
-							continue;
-						}
-						const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
-						const spec = this._pickBuildingSpec(bh, tier, true);
-						if (cursorX + spec.hw > scx + hx - 8.0 || Math.abs(rowZ - scz) + spec.hd > hz - 4.5) {
-							cursorX += 8.0;
-							lotIdx++;
-							continue;
-						}
+	// 		for (const zl of zLanes) {
+	// 			if (Math.abs(zl) > 1.0) {
+	// 				streets.push([scx - hx + 6.0, scz + zl, scx + hx - 6.0, scz + zl, 2.1]);
+	// 			}
+	// 			for (const side of [-1.0, 1.0]) {
+	// 				const rowZ = scz + zl + side * 9.5;
+	// 				if (Math.abs(rowZ - scz) > hz - 8.5) continue;
+	// 				const byaw = side > 0.0 ? 0.0 : Math.PI;
+	// 				let cursorX = scx - hx + 11.0;
+	// 				let lotIdx = 0;
+	// 				while (scx + hx - 11.0 >= cursorX) {
+	// 					if (11.0 > Math.abs(cursorX - scx)) {
+	// 						cursorX += 12.0;
+	// 						continue;
+	// 					}
+	// 					const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
+	// 					const spec = this._pickBuildingSpec(bh, tier, true);
+	// 					if (cursorX + spec.hw > scx + hx - 8.0 || Math.abs(rowZ - scz) + spec.hd > hz - 4.5) {
+	// 						cursorX += 8.0;
+	// 						lotIdx++;
+	// 						continue;
+	// 					}
 
-						const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
-						if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
-							const gy = this.sampleGradedHeight(cursorX, rowZ);
-							buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd });
-						} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
-							buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3 });
-						}
-						cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
-						lotIdx++;
-					}
-				}
-			}
-		} else {
-			const spokes = shapeType === 2 ? 8 : poly.length;
-			for (let sp = 0; sp !== spokes; sp++) {
-				const ang = (sp / spokes) * Math.PI * 2.0;
-				streets.push([scx, scz, scx + Math.cos(ang) * (rad + 2.0), scz + Math.sin(ang) * (rad + 2.0), 2.5]);
-			}
+	// 					const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
+	// 					if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
+	// 						const gy = this.sampleGradedHeight(cursorX, rowZ);
+	// 						buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd });
+	// 					} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
+	// 						buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3 });
+	// 					}
+	// 					cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
+	// 					lotIdx++;
+	// 				}
+	// 			}
+	// 		}
+	// 	} else {
+	// 		const spokes = shapeType === 2 ? 8 : poly.length;
+	// 		for (let sp = 0; sp !== spokes; sp++) {
+	// 			const ang = (sp / spokes) * Math.PI * 2.0;
+	// 			streets.push([scx, scz, scx + Math.cos(ang) * (rad + 2.0), scz + Math.sin(ang) * (rad + 2.0), 2.5]);
+	// 		}
 
-			let ringR = 22.0;
-			let rIdx = 0;
-			while (rad - 13.0 >= ringR) {
-				const ringSegs = shapeType === 2 ? 16 : spokes;
-				for (let sp = 0; sp !== ringSegs; sp++) {
-					const a0 = (sp / ringSegs) * Math.PI * 2.0;
-					const a1 = ((sp + 1) / ringSegs) * Math.PI * 2.0;
-					streets.push([
-						scx + Math.cos(a0) * ringR, scz + Math.sin(a0) * ringR,
-						scx + Math.cos(a1) * ringR, scz + Math.sin(a1) * ringR,
-						2.0
-					]);
-				}
-				const slotCount = Math.max(6, Math.floor((2.0 * Math.PI * ringR) / 15.5));
-				for (let i = 0; i !== slotCount; i++) {
-					const ang = (i / slotCount) * Math.PI * 2.0 + 0.25 + rIdx * 0.31;
-					const hx = scx + Math.cos(ang) * ringR;
-					const hz = scz + Math.sin(ang) * ringR;
-					const lotRawY = M.sampleTerrainHeight(hx, hz, this.worldSeed);
-					const hyaw = Math.atan2(-(scx - hx), -(scz - hz));
-					if (lotRawY >= 0.90 && 0.20 >= this.sampleRoadFactor(hx, hz)) {
-						const gy = this.sampleGradedHeight(hx, hz);
-						const bh = hash2dU32(seed, rIdx * 53 + i, i * 19);
-						const spec = this._pickBuildingSpec(bh, tier, ringR >= 38.0);
-						buildings.push({ aid: spec.aid, shape: spec.shape, x: hx, y: gy, z: hz, yaw: hyaw, halfW: spec.hw, halfD: spec.hd });
-					} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
-						buildings.push({ aid: 30, shape: 'harbor_warehouse', x: hx, y: 0.0, z: hz, yaw: hyaw, halfW: 4.3, halfD: 5.3 });
-					}
-				}
-				ringR += 24.0;
-				rIdx++;
-			}
-		}
+	// 		let ringR = 22.0;
+	// 		let rIdx = 0;
+	// 		while (rad - 13.0 >= ringR) {
+	// 			const ringSegs = shapeType === 2 ? 16 : spokes;
+	// 			for (let sp = 0; sp !== ringSegs; sp++) {
+	// 				const a0 = (sp / ringSegs) * Math.PI * 2.0;
+	// 				const a1 = ((sp + 1) / ringSegs) * Math.PI * 2.0;
+	// 				streets.push([
+	// 					scx + Math.cos(a0) * ringR, scz + Math.sin(a0) * ringR,
+	// 					scx + Math.cos(a1) * ringR, scz + Math.sin(a1) * ringR,
+	// 					2.0
+	// 				]);
+	// 			}
+	// 			const slotCount = Math.max(6, Math.floor((2.0 * Math.PI * ringR) / 15.5));
+	// 			for (let i = 0; i !== slotCount; i++) {
+	// 				const ang = (i / slotCount) * Math.PI * 2.0 + 0.25 + rIdx * 0.31;
+	// 				const hx = scx + Math.cos(ang) * ringR;
+	// 				const hz = scz + Math.sin(ang) * ringR;
+	// 				const lotRawY = M.sampleTerrainHeight(hx, hz, this.worldSeed);
+	// 				const hyaw = Math.atan2(-(scx - hx), -(scz - hz));
+	// 				if (lotRawY >= 0.90 && 0.20 >= this.sampleRoadFactor(hx, hz)) {
+	// 					const gy = this.sampleGradedHeight(hx, hz);
+	// 					const bh = hash2dU32(seed, rIdx * 53 + i, i * 19);
+	// 					const spec = this._pickBuildingSpec(bh, tier, ringR >= 38.0);
+	// 					buildings.push({ aid: spec.aid, shape: spec.shape, x: hx, y: gy, z: hz, yaw: hyaw, halfW: spec.hw, halfD: spec.hd });
+	// 				} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
+	// 					buildings.push({ aid: 30, shape: 'harbor_warehouse', x: hx, y: 0.0, z: hz, yaw: hyaw, halfW: 4.3, halfD: 5.3 });
+	// 				}
+	// 			}
+	// 			ringR += 24.0;
+	// 			rIdx++;
+	// 		}
+	// 	}
 
-		for (let m = 0; m !== 2; m++) {
-			const mang = m * Math.PI + 0.85;
-			const mx = scx + Math.cos(mang) * 8.5;
-			const mz = scz + Math.sin(mang) * 8.5;
-			if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
-				props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4 });
-			}
-		}
+	// 	for (let m = 0; m !== 2; m++) {
+	// 		const mang = m * Math.PI + 0.85;
+	// 		const mx = scx + Math.cos(mang) * 8.5;
+	// 		const mz = scz + Math.sin(mang) * 8.5;
+	// 		if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
+	// 			props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4 });
+	// 		}
+	// 	}
 
-		for (let lIdx = 0; lIdx !== 4; lIdx++) {
-			const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
-			const lx = scx + Math.cos(lang) * 7.2;
-			const lz = scz + Math.sin(lang) * 7.2;
-			if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
-				props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35 });
-			}
-		}
+	// 	for (let lIdx = 0; lIdx !== 4; lIdx++) {
+	// 		const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
+	// 		const lx = scx + Math.cos(lang) * 7.2;
+	// 		const lz = scz + Math.sin(lang) * 7.2;
+	// 		if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
+	// 			props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35 });
+	// 		}
+	// 	}
 
-		const segWidth = isTown ? 4.3 : 3.0;
-		const wallAid = isTown ? 18 : 19;
-		const wallShape = isTown ? 'stone_wall' : 'wood_fence';
-		const halfLen = isTown ? 2.2 : 1.55;
-		const halfThick = isTown ? 0.32 : 0.16;
-		const towerStep = shapeType === 2 ? 4 : 1;
+	// 	const segWidth = isTown ? 4.3 : 3.0;
+	// 	const wallAid = isTown ? 18 : 19;
+	// 	const wallShape = isTown ? 'stone_wall' : 'wood_fence';
+	// 	const halfLen = isTown ? 2.2 : 1.55;
+	// 	const halfThick = isTown ? 0.32 : 0.16;
+	// 	const towerStep = shapeType === 2 ? 4 : 1;
 
-		for (let eIdx = 0; eIdx !== poly.length; eIdx++) {
-			const p0 = poly[eIdx];
-			const p1 = poly[(eIdx + 1) % poly.length];
-			const edx = p1[0] - p0[0];
-			const edz = p1[1] - p0[1];
-			const elen = Math.hypot(edx, edz);
-			const steps = Math.max(1, Math.ceil(elen / segWidth));
-			const wyaw = Math.atan2(-edz, edx);
+	// 	for (let eIdx = 0; eIdx !== poly.length; eIdx++) {
+	// 		const p0 = poly[eIdx];
+	// 		const p1 = poly[(eIdx + 1) % poly.length];
+	// 		const edx = p1[0] - p0[0];
+	// 		const edz = p1[1] - p0[1];
+	// 		const elen = Math.hypot(edx, edz);
+	// 		const steps = Math.max(1, Math.ceil(elen / segWidth));
+	// 		const wyaw = Math.atan2(-edz, edx);
 
-			for (let st = 0; st !== steps; st++) {
-				const u = (st + 0.5) / steps;
-				const wx = p0[0] + edx * u;
-				const wz = p0[1] + edz * u;
-				const wRawY = M.sampleTerrainHeight(wx, wz, this.worldSeed);
+	// 		for (let st = 0; st !== steps; st++) {
+	// 			const u = (st + 0.5) / steps;
+	// 			const wx = p0[0] + edx * u;
+	// 			const wz = p0[1] + edz * u;
+	// 			const wRawY = M.sampleTerrainHeight(wx, wz, this.worldSeed);
 
-				if (0.55 > wRawY) {
-					if (isPort && (st % 5) === 2 && wRawY >= -1.8 && 0.45 >= wRawY) {
-						const outYaw = Math.atan2(-(wx - scx), -(wz - scz));
-						const sinO = Math.sin(outYaw);
-						const cosO = Math.cos(outYaw);
-						const px = wx - sinO * 4.5;
-						const pz = wz - cosO * 4.5;
-						buildings.push({ aid: 29, shape: 'wooden_pier', x: px, y: 0.0, z: pz, yaw: outYaw, halfW: 1.8, halfD: 6.0 });
-						props.push({ aid: 31, shape: 'cargo_stack', x: wx + cosO * 2.4, y: Math.max(0.05, this.sampleGradedHeight(wx + cosO * 2.4, wz - sinO * 2.4)), z: wz - sinO * 2.4, yaw: outYaw, radius: 1.1 });
-						const bx = px - sinO * 5.5 + cosO * 3.4;
-						const bz = pz - cosO * 5.5 - sinO * 3.4;
-						if (0.0 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
-							props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw + Math.PI * 0.5, radius: 2.2 });
-						}
-					}
-					continue;
-				}
+	// 			if (0.55 > wRawY) {
+	// 				if (isPort && (st % 5) === 2 && wRawY >= -1.8 && 0.45 >= wRawY) {
+	// 					const outYaw = Math.atan2(-(wx - scx), -(wz - scz));
+	// 					const sinO = Math.sin(outYaw);
+	// 					const cosO = Math.cos(outYaw);
+	// 					const px = wx - sinO * 4.5;
+	// 					const pz = wz - cosO * 4.5;
+	// 					buildings.push({ aid: 29, shape: 'wooden_pier', x: px, y: 0.0, z: pz, yaw: outYaw, halfW: 1.8, halfD: 6.0 });
+	// 					props.push({ aid: 31, shape: 'cargo_stack', x: wx + cosO * 2.4, y: Math.max(0.05, this.sampleGradedHeight(wx + cosO * 2.4, wz - sinO * 2.4)), z: wz - sinO * 2.4, yaw: outYaw, radius: 1.1 });
+	// 					const bx = px - sinO * 5.5 + cosO * 3.4;
+	// 					const bz = pz - cosO * 5.5 - sinO * 3.4;
+	// 					if (0.0 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
+	// 						props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw + Math.PI * 0.5, radius: 2.2 });
+	// 					}
+	// 				}
+	// 				continue;
+	// 			}
 
-				if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
+	// 			if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
 
-				let onStreet = false;
-				for (let sIdx = 0; sIdx !== streets.length; sIdx++) {
-					const stSeg = streets[sIdx];
-					const abx = stSeg[2] - stSeg[0];
-					const abz = stSeg[3] - stSeg[1];
-					const lsq = abx * abx + abz * abz;
-					if (lsq > 0.1) {
-						const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
+	// 			let onStreet = false;
+	// 			for (let sIdx = 0; sIdx !== streets.length; sIdx++) {
+	// 				const stSeg = streets[sIdx];
+	// 				const abx = stSeg[2] - stSeg[0];
+	// 				const abz = stSeg[3] - stSeg[1];
+	// 				const lsq = abx * abx + abz * abz;
+	// 				if (lsq > 0.1) {
+	// 					const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
 
-						if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
-							onStreet = true;
-							break;
-						}
-					}
-				}
-				if (onStreet) continue;
-				walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
-			}
+	// 					if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
+	// 						onStreet = true;
+	// 						break;
+	// 					}
+	// 				}
+	// 			}
+	// 			if (onStreet) continue;
+	// 			walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
+	// 		}
 
-			if (isTown && (eIdx % towerStep) === 0 && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.55) {
-				props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15 });
-			}
-		}
+	// 		if (isTown && (eIdx % towerStep) === 0 && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.55) {
+	// 			props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15 });
+	// 		}
+	// 	}
 
-		s.layout = { streets, buildings, walls, props };
-		return s.layout;
-	}
+	// 	s.layout = { streets, buildings, walls, props };
+	// 	return s.layout;
+	// }
 
 	_evalBuildingRoofY(shape, byBase, lx, lz, hw, hd) {
 		if (shape === 'wooden_pier') return [0.68, 0.96];
@@ -1076,21 +1077,288 @@ export class WorldClient {
 
 
 
-	_pickBuildingSpec(bh, tier, allowLarge) {
-		const roll = bh % 16;
-		if (tier >= 2 && allowLarge && roll === 0) {
-			return { aid: 28, shape: 'chapel', hw: 4.5, hd: 7.0, height: 4.85 };
+
+
+	// getSettlementLayout(s) {
+	// 	if (s.layout) return s.layout;
+
+	// 	const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
+	// 	const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
+	// 	const stamps = this._getSettlementStamps(s);
+
+	// 	const streets = [];
+	// 	const buildings = [];
+	// 	const walls = [];
+	// 	const props = [];
+	// 	const signposts = [];
+
+
+	// 	props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25, height: 1.0 });
+
+	// 	let isPort = false;
+	// 	for (let chk = 0; chk !== 16; chk++) {
+	// 		const ca = (chk / 16.0) * Math.PI * 2.0;
+	// 		if (0.65 > M.sampleTerrainHeight(scx + Math.cos(ca) * (rad * 1.15), scz + Math.sin(ca) * (rad * 1.15), this.worldSeed)) {
+	// 			isPort = true;
+	// 			break;
+	// 		}
+	// 	}
+	// 	s.isPort = isPort;
+
+	// 	let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+	// 	for (const st of stamps) {
+	// 		if (minX > st.cx - st.hx) minX = st.cx - st.hx;
+	// 		if (st.cx + st.hx > maxX) maxX = st.cx + st.hx;
+	// 		if (minZ > st.cz - st.hz) minZ = st.cz - st.hz;
+	// 		if (st.cz + st.hz > maxZ) maxZ = st.cz + st.hz;
+	// 	}
+
+	// 	for (let i = 0; i !== stamps.length - 1; i++) {
+	// 		streets.push([stamps[i].cx, stamps[i].cz, stamps[i + 1].cx, stamps[i + 1].cz, 2.6]);
+	// 	}
+
+	// 	let zCursor = scz - Math.floor((scz - minZ) / 24.0) * 24.0;
+	// 	while (maxZ - 8.0 >= zCursor) {
+	// 		let segStart = null;
+	// 		for (let xScan = minX; maxX >= xScan; xScan += 4.0) {
+	// 			const inside = 0.94 >= this._settlementNormDist(xScan, zCursor, s) && M.sampleTerrainHeight(xScan, zCursor, this.worldSeed) >= 0.45;
+	// 			if (inside && segStart === null) {
+	// 				segStart = xScan;
+	// 			} else if ((!inside || xScan + 4.0 > maxX) && segStart !== null) {
+	// 				if (xScan - segStart >= 16.0) {
+	// 					streets.push([segStart, zCursor, xScan, zCursor, 2.2]);
+	// 				}
+	// 				segStart = null;
+	// 			}
+	// 		}
+
+	// 		for (const side of [-1.0, 1.0]) {
+	// 			const rowZ = zCursor + side * 9.5;
+	// 			const byaw = side > 0.0 ? 0.0 : Math.PI;
+	// 			let cursorX = minX + 8.0;
+	// 			let lotIdx = 0;
+	// 			while (maxX - 8.0 >= cursorX) {
+	// 				if (10.5 > Math.abs(cursorX - scx) && 10.5 > Math.abs(rowZ - scz)) {
+	// 					cursorX += 12.0;
+	// 					continue;
+	// 				}
+	// 				const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
+	// 				const spec = this._pickBuildingSpec(bh, tier, true);
+	// 				if (0.88 >= this._settlementNormDist(cursorX, rowZ, s)) {
+	// 					const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
+	// 					if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
+	// 						const gy = this.sampleGradedHeight(cursorX, rowZ);
+	// 						buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd, height: spec.height });
+	// 					} else if (lotRawY >= -0.55 && 0.85 > lotRawY && (bh % 4) === 0) {
+	// 						buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3, height: 4.05 });
+	// 					}
+	// 				}
+	// 				cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
+	// 				lotIdx++;
+	// 			}
+	// 		}
+	// 		zCursor += 24.0;
+	// 	}
+
+	// 	streets.push([scx, minZ - 2.0, scx, maxZ + 2.0, 2.6]);
+
+	// 	for (let m = 0; m !== 2; m++) {
+	// 		const mang = m * Math.PI + 0.85;
+	// 		const mx = scx + Math.cos(mang) * 8.5;
+	// 		const mz = scz + Math.sin(mang) * 8.5;
+	// 		if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
+	// 			props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4, height: 2.4 });
+	// 		}
+	// 	}
+
+	// 	for (let lIdx = 0; lIdx !== 4; lIdx++) {
+	// 		const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
+	// 		const lx = scx + Math.cos(lang) * 7.2;
+	// 		const lz = scz + Math.sin(lang) * 7.2;
+	// 		if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
+	// 			props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35, height: 3.1 });
+	// 		}
+	// 	}
+
+	// 	const segWidth = isTown ? 4.3 : 3.0;
+	// 	const wallAid = isTown ? 18 : 19;
+	// 	const wallShape = isTown ? 'stone_wall' : 'wood_fence';
+	// 	const halfLen = isTown ? 2.2 : 1.55;
+	// 	const halfThick = isTown ? 0.32 : 0.16;
+
+	// 	for (let sI = 0; sI !== stamps.length; sI++) {
+	// 		const st = stamps[sI];
+	// 		const poly = [];
+	// 		if (st.isCircle) {
+	// 			const sides = 24;
+	// 			for (let k = 0; k !== sides; k++) {
+	// 				const a = (k / sides) * Math.PI * 2.0;
+	// 				poly.push([st.cx + Math.cos(a) * st.hx, st.cz + Math.sin(a) * st.hz]);
+	// 			}
+	// 		} else {
+	// 			poly.push(
+	// 				[st.cx - st.hx, st.cz - st.hz],
+	// 				[st.cx + st.hx, st.cz - st.hz],
+	// 				[st.cx + st.hx, st.cz + st.hz],
+	// 				[st.cx - st.hx, st.cz + st.hz]
+	// 			);
+	// 		}
+
+	// 		for (let eIdx = 0; eIdx !== poly.length; eIdx++) {
+	// 			const p0 = poly[eIdx];
+	// 			const p1 = poly[(eIdx + 1) % poly.length];
+	// 			const edx = p1[0] - p0[0];
+	// 			const edz = p1[1] - p0[1];
+	// 			const elen = Math.hypot(edx, edz);
+	// 			const steps = Math.max(1, Math.ceil(elen / segWidth));
+	// 			const wyaw = Math.atan2(-edz, edx);
+
+	// 			for (let stepK = 0; stepK !== steps; stepK++) {
+	// 				const u = (stepK + 0.5) / steps;
+	// 				const wx = p0[0] + edx * u;
+	// 				const wz = p0[1] + edz * u;
+
+	// 				let insideOther = false;
+	// 				for (let oI = 0; oI !== stamps.length; oI++) {
+	// 					if (oI !== sI && 0.96 > this._pointNormInStamp(wx, wz, stamps[oI], 0.0)) {
+	// 						insideOther = true;
+	// 						break;
+	// 					}
+	// 				}
+	// 				if (insideOther) continue;
+	// 				if (0.85 > M.sampleTerrainHeight(wx, wz, this.worldSeed)) continue;
+	// 				if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
+
+	// 				if (!isTown) {
+	// 					let onStreet = false;
+	// 					for (let stI = 0; stI !== streets.length; stI++) {
+	// 						const stSeg = streets[stI];
+	// 						const abx = stSeg[2] - stSeg[0];
+	// 						const abz = stSeg[3] - stSeg[1];
+	// 						const lsq = abx * abx + abz * abz;
+	// 						if (lsq > 0.1) {
+	// 							const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
+	// 							if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
+	// 								onStreet = true;
+	// 								break;
+	// 							}
+	// 						}
+	// 					}
+	// 					if (onStreet) {
+	// 						const whGate = hash2dU32(seed, wx | 0, wz | 0);
+	// 						if ((whGate % 3) === 0) continue;
+	// 					}
+	// 				}
+	// 				walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
+	// 			}
+
+	// 			if (isTown && (!st.isCircle || (eIdx % 4) === 0) && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.85) {
+	// 				let insideOther = false;
+	// 				for (let oI = 0; oI !== stamps.length; oI++) {
+	// 					if (oI !== sI && 0.96 > this._pointNormInStamp(p0[0], p0[1], stamps[oI], 0.0)) {
+	// 						insideOther = true;
+	// 						break;
+	// 					}
+	// 				}
+	// 				if (!insideOther) {
+	// 					props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15, height: 6.4 });
+	// 				}
+	// 			}
+	// 		}
+	// 	}
+
+	// 	// True Shoreline-Contour Harbor Docks (sporadic piers perpendicular to the actual 0.0m beach contour)
+	// 	if (isPort) {
+	// 		const rayCount = 36;
+	// 		const placedPiers = [];
+	// 		for (let rI = 0; rI !== rayCount; rI++) {
+	// 			const ph = hash2dU32(seed, rI + 701, rI * 43);
+	// 			if ((ph % 100) >= 42) continue;
+	// 			const ang = (rI / rayCount) * Math.PI * 2.0 + (((ph >>> 8) & 0xFF) / 255.0) * 0.08;
+	// 			const cosA = Math.cos(ang);
+	// 			const sinA = Math.sin(ang);
+	// 			let prevR = 12.0;
+	// 			let prevY = M.sampleTerrainHeight(scx + cosA * prevR, scz + sinA * prevR, this.worldSeed);
+	// 			for (let curR = 16.0; rad * 1.25 >= curR; curR += 4.0) {
+	// 				const sx = scx + cosA * curR;
+	// 				const sz = scz + sinA * curR;
+	// 				const curY = M.sampleTerrainHeight(sx, sz, this.worldSeed);
+	// 				if (prevY >= 0.35 && 0.15 >= curY) {
+	// 					const gx = M.sampleTerrainHeight(sx + 3.0, sz, this.worldSeed) - M.sampleTerrainHeight(sx - 3.0, sz, this.worldSeed);
+	// 					const gz = M.sampleTerrainHeight(sx, sz + 3.0, this.worldSeed) - M.sampleTerrainHeight(sx, sz - 3.0, this.worldSeed);
+	// 					const glen = Math.hypot(gx, gz);
+	// 					const nx = glen > 0.001 ? -gx / glen : cosA;
+	// 					const nz = glen > 0.001 ? -gz / glen : sinA;
+
+	// 					let tooClose = false;
+	// 					for (let pI = 0; pI !== placedPiers.length; pI++) {
+	// 						if (14.0 > Math.hypot(sx - placedPiers[pI][0], sz - placedPiers[pI][1])) {
+	// 							tooClose = true;
+	// 							break;
+	// 						}
+	// 					}
+	// 					if (!tooClose) {
+	// 						placedPiers.push([sx, sz]);
+	// 						const outYaw = Math.atan2(-nx, -nz);
+	// 						const sinO = Math.sin(outYaw);
+	// 						const cosO = Math.cos(outYaw);
+	// 						const pierX = sx - sinO * 4.2;
+	// 						const pierZ = sz - cosO * 4.2;
+	// 						buildings.push({ aid: 29, shape: 'wooden_pier', x: pierX, y: 0.0, z: pierZ, yaw: outYaw, halfW: 1.8, halfD: 6.0, height: 0.96 });
+	// 						if ((ph & 1) === 0) {
+	// 							const cxBank = sx + sinO * 2.8 + cosO * 2.2;
+	// 							const czBank = sz + cosO * 2.8 - sinO * 2.2;
+	// 							if (M.sampleTerrainHeight(cxBank, czBank, this.worldSeed) >= 0.15) {
+	// 								props.push({ aid: 31, shape: 'cargo_stack', x: cxBank, y: Math.max(0.05, this.sampleGradedHeight(cxBank, czBank)), z: czBank, yaw: outYaw, radius: 1.1, height: 0.95 });
+	// 							}
+	// 						}
+	// 						if (((ph >>> 2) & 1) === 0) {
+	// 							const bx = pierX + cosO * 3.2 - sinO * 1.5;
+	// 							const bz = pierZ - sinO * 3.2 - cosO * 1.5;
+	// 							if (-0.2 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
+	// 								props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw, radius: 2.2, height: 0.65 });
+	// 							}
+	// 						}
+	// 					}
+	// 					break;
+	// 				}
+	// 				prevR = curR;
+	// 				prevY = curY;
+	// 			}
+	// 		}
+	// 	}
+
+	// 	s.layout = { streets, buildings, walls, props };
+	// 	return s.layout;
+	// }
+
+	_generateStreetName(seed, rowIdx) {
+		const prefixes = [
+			'Highgate', 'Alder', 'Anvil', 'Harbor', 'Oakwood', 'Silver', 'Barrow',
+			'Lantern', 'Briar', 'Stonebridge', 'Copper', 'Millwright', 'Cinder', 'Thorn'
+		];
+		const suffixes = ['Way', 'Lane', 'Street', 'Row', 'Avenue', 'Road', 'Walk', 'Cross'];
+		const h = hash2dU32(seed, (rowIdx * 41 + 7) | 0, 9013);
+		return `${prefixes[h % prefixes.length]} ${suffixes[(h >>> 7) % suffixes.length]}`;
+	}
+
+	_pickBuildingSpec(bh, tier, allowLarge, civicCounts, maxSmithies) {
+		const roll = bh % 20;
+		if (tier >= 2 && allowLarge && roll === 0 && (civicCounts.chapel || 0) < 1) {
+			civicCounts.chapel = (civicCounts.chapel || 0) + 1;
+			return { aid: 3200, shape: 'chapel', hw: 8.0, hd: 12.0, height: 5.40 };
 		}
 		if (tier >= 1 && allowLarge && (roll === 1 || roll === 2)) {
-			return { aid: 26, shape: 'manor', hw: 6.0, hd: 4.5, height: 5.55 };
+			return { aid: 3100, shape: 'manor', hw: 10.0, hd: 7.5, height: 6.20 };
 		}
-		if (roll === 3 || roll === 4) {
-			return { aid: 27, shape: 'smithy', hw: 4.5, hd: 3.0, height: 3.05 };
+		if ((roll === 3 || roll === 4) && (civicCounts.smithy || 0) < maxSmithies) {
+			civicCounts.smithy = (civicCounts.smithy || 0) + 1;
+			return { aid: 3150, shape: 'smithy', hw: 7.0, hd: 5.0, height: 3.30 };
 		}
-		if (roll === 5 || roll === 6 || roll === 7) {
-			return { aid: 25, shape: 'longhouse', hw: 5.0, hd: 3.0, height: 3.15 };
+		if (roll >= 5 && 8 >= roll) {
+			return { aid: 3050, shape: 'longhouse', hw: 8.0, hd: 5.0, height: 3.40 };
 		}
-		return { aid: 16, shape: 'cottage', hw: 3.0, hd: 2.5, height: 2.85 };
+		return { aid: 3000, shape: 'cottage', hw: 5.5, hd: 4.5, height: 3.10 };
 	}
 
 	getSettlementLayout(s) {
@@ -1104,8 +1372,9 @@ export class WorldClient {
 		const buildings = [];
 		const walls = [];
 		const props = [];
+		const signposts = [];
 
-		props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25, height: 1.0 });
+		props.push({ aid: 3600, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25, height: 1.0 });
 
 		let isPort = false;
 		for (let chk = 0; chk !== 16; chk++) {
@@ -1126,74 +1395,109 @@ export class WorldClient {
 		}
 
 		for (let i = 0; i !== stamps.length - 1; i++) {
-			streets.push([stamps[i].cx, stamps[i].cz, stamps[i + 1].cx, stamps[i + 1].cz, 2.6]);
+			streets.push([stamps[i].cx, stamps[i].cz, stamps[i + 1].cx, stamps[i + 1].cz, 2.8]);
 		}
 
-		let zCursor = scz - Math.floor((scz - minZ) / 24.0) * 24.0;
-		while (maxZ - 8.0 >= zCursor) {
+		const overlapsExisting = (nx, nz, nhw, nhd) => {
+			for (let i = 0; i !== buildings.length; i++) {
+				const eb = buildings[i];
+				if ((nhw + eb.halfW + 1.75) > Math.abs(nx - eb.x) && (nhd + eb.halfD + 1.75) > Math.abs(nz - eb.z)) {
+					return true;
+				}
+			}
+			return false;
+		};
+
+
+
+		const civicCounts = {};
+		const maxSmithies = Math.max(1, Math.floor(rad / 55.0));
+		const avenueStep = 38.0;
+		let zCursor = scz - Math.floor((scz - minZ) / avenueStep) * avenueStep;
+		let rowIdx = 0;
+		let lotGlobal = 0;
+
+		while (maxZ - 12.0 >= zCursor) {
+			const streetName = this._generateStreetName(seed, rowIdx);
 			let segStart = null;
 			for (let xScan = minX; maxX >= xScan; xScan += 4.0) {
 				const inside = 0.94 >= this._settlementNormDist(xScan, zCursor, s) && M.sampleTerrainHeight(xScan, zCursor, this.worldSeed) >= 0.45;
 				if (inside && segStart === null) {
 					segStart = xScan;
 				} else if ((!inside || xScan + 4.0 > maxX) && segStart !== null) {
-					if (xScan - segStart >= 16.0) {
-						streets.push([segStart, zCursor, xScan, zCursor, 2.2]);
+					if (xScan - segStart >= 18.0) {
+						streets.push([segStart, zCursor, xScan, zCursor, 2.5]);
+						const signX = Math.min(xScan - 2.0, Math.max(segStart + 2.0, scx + 3.2));
+
+						const signY = this.sampleGradedHeight(signX, zCursor + 2.6);
+						props.push({ aid: 3690, shape: 'street_signpost', x: signX, y: signY, z: zCursor + 2.6, yaw: 0.0, radius: 0.25, height: 2.45 });
+						signposts.push({ name: streetName, x: signX, y: signY, z: zCursor + 2.6 });
 					}
 					segStart = null;
 				}
 			}
 
 			for (const side of [-1.0, 1.0]) {
-				const rowZ = zCursor + side * 9.5;
-				const byaw = side > 0.0 ? 0.0 : Math.PI;
-				let cursorX = minX + 8.0;
-				let lotIdx = 0;
-				while (maxX - 8.0 >= cursorX) {
-					if (10.5 > Math.abs(cursorX - scx) && 10.5 > Math.abs(rowZ - scz)) {
-						cursorX += 12.0;
+				const baseRowZ = zCursor + side * 14.8;
+				const baseYaw = side > 0.0 ? 0.0 : Math.PI;
+				let cursorX = minX + 12.0;
+				let houseNum = (rowIdx + 1) * 100 + (side > 0.0 ? 2 : 1);
+				while (maxX - 12.0 >= cursorX) {
+					if (14.0 > Math.abs(cursorX - scx) && 14.0 > Math.abs(baseRowZ - scz)) {
+						cursorX += 15.0;
 						continue;
 					}
-					const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
-					const spec = this._pickBuildingSpec(bh, tier, true);
-					if (0.88 >= this._settlementNormDist(cursorX, rowZ, s)) {
-						const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
-						if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
-							const gy = this.sampleGradedHeight(cursorX, rowZ);
-							buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd, height: spec.height });
-						} else if (lotRawY >= -0.55 && 0.85 > lotRawY && (bh % 4) === 0) {
-							buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3, height: 4.05 });
+					const bh = hash2dU32(seed, (baseRowZ | 0) + lotGlobal * 17, cursorX | 0);
+					const zJitter = (((bh >>> 9) & 15) / 15.0) * 4.2 - 1.6;
+					const yawJitter = ((((bh >>> 13) & 15) / 15.0) - 0.5) * 0.26;
+					const lotZ = baseRowZ + side * zJitter;
+					const byaw = baseYaw + yawJitter;
+					const spec = this._pickBuildingSpec(bh, tier, true, civicCounts, maxSmithies);
+					if (0.88 >= this._settlementNormDist(cursorX, lotZ, s) && !overlapsExisting(cursorX, lotZ, spec.hw + 0.5, spec.hd + 0.5)) {
+						const lotRawY = M.sampleTerrainHeight(cursorX, lotZ, this.worldSeed);
+						if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, lotZ)) {
+							const gy = this.sampleGradedHeight(cursorX, lotZ);
+							const address = `${houseNum} ${streetName}`;
+							buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: lotZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd, height: spec.height, address, street: streetName });
+							houseNum += 2;
+						} else if (lotRawY >= -0.55 && 0.85 > lotRawY && (bh % 4) === 0 && !overlapsExisting(cursorX, lotZ, 7.4, 9.4)) {
+							const address = `${houseNum} Harbor Row`;
+							buildings.push({ aid: 3350, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: lotZ, yaw: byaw, halfW: 7.0, halfD: 9.0, height: 4.30, address, street: 'Harbor Row' });
+							houseNum += 2;
 						}
 					}
-					cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
-					lotIdx++;
+					cursorX += spec.hw * 2.0 + 1.4 + ((bh >>> 4) & 7) * 0.85;
+					lotGlobal++;
 				}
 			}
-			zCursor += 24.0;
+
+			zCursor += avenueStep;
+			rowIdx++;
 		}
 
-		streets.push([scx, minZ - 2.0, scx, maxZ + 2.0, 2.6]);
+		streets.push([scx, minZ - 2.0, scx, maxZ + 2.0, 2.8]);
 
-		for (let m = 0; m !== 2; m++) {
-			const mang = m * Math.PI + 0.85;
-			const mx = scx + Math.cos(mang) * 8.5;
-			const mz = scz + Math.sin(mang) * 8.5;
+		const stallCount = Math.max(2, Math.min(8, Math.floor(rad / 22.0)));
+		for (let m = 0; m !== stallCount; m++) {
+			const mang = (m / stallCount) * Math.PI * 2.0 + 0.42;
+			const mx = scx + Math.cos(mang) * 9.5;
+			const mz = scz + Math.sin(mang) * 9.5;
 			if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
-				props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4, height: 2.4 });
+				props.push({ aid: 3640, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4, height: 2.4 });
 			}
 		}
 
 		for (let lIdx = 0; lIdx !== 4; lIdx++) {
 			const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
-			const lx = scx + Math.cos(lang) * 7.2;
-			const lz = scz + Math.sin(lang) * 7.2;
+			const lx = scx + Math.cos(lang) * 7.5;
+			const lz = scz + Math.sin(lang) * 7.5;
 			if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
-				props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35, height: 3.1 });
+				props.push({ aid: 3620, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35, height: 3.1 });
 			}
 		}
 
 		const segWidth = isTown ? 4.3 : 3.0;
-		const wallAid = isTown ? 18 : 19;
+		const wallAid = isTown ? 3500 : 3550;
 		const wallShape = isTown ? 'stone_wall' : 'wood_fence';
 		const halfLen = isTown ? 2.2 : 1.55;
 		const halfThick = isTown ? 0.32 : 0.16;
@@ -1241,104 +1545,91 @@ export class WorldClient {
 					if (0.85 > M.sampleTerrainHeight(wx, wz, this.worldSeed)) continue;
 					if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
 
-					let onStreet = false;
-					for (let stI = 0; stI !== streets.length; stI++) {
-						const stSeg = streets[stI];
-						const abx = stSeg[2] - stSeg[0];
-						const abz = stSeg[3] - stSeg[1];
-						const lsq = abx * abx + abz * abz;
-						if (lsq > 0.1) {
-							const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
-							if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
-								onStreet = true;
-								break;
+					if (!isTown) {
+						let onStreet = false;
+						for (let stI = 0; stI !== streets.length; stI++) {
+							const stSeg = streets[stI];
+							const abx = stSeg[2] - stSeg[0];
+							const abz = stSeg[3] - stSeg[1];
+							const lsq = abx * abx + abz * abz;
+							if (lsq > 0.1) {
+								const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
+								if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
+									onStreet = true;
+									break;
+								}
 							}
 						}
+						if (onStreet) {
+							const whGate = hash2dU32(seed, wx | 0, wz | 0);
+							if ((whGate % 3) === 0) continue;
+						}
 					}
-					if (!onStreet) {
-						walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
-					}
+					walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
 				}
 
 				if (isTown && (!st.isCircle || (eIdx % 4) === 0) && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.85) {
 					let insideOther = false;
 					for (let oI = 0; oI !== stamps.length; oI++) {
-						if (oI !== sI && 0.96 > this._pointNormInStamp(p0[0], p0[1], stamps[oI], 0.0)) {
+						if (oI !== sI && 0.94 > this._pointNormInStamp(p0[0], p0[1], stamps[oI], 0.0)) {
 							insideOther = true;
 							break;
 						}
 					}
-					if (!insideOther) {
-						props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15, height: 6.4 });
+					if (!insideOther && 0.22 >= this.sampleRoadFactor(p0[0], p0[1])) {
+						props.push({ aid: 3250, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15, height: 6.4 });
 					}
 				}
 			}
 		}
 
-		// True Shoreline-Contour Harbor Docks (sporadic piers perpendicular to the actual 0.0m beach contour)
 		if (isPort) {
-			const rayCount = 36;
-			const placedPiers = [];
-			for (let rI = 0; rI !== rayCount; rI++) {
-				const ph = hash2dU32(seed, rI + 701, rI * 43);
-				if ((ph % 100) >= 42) continue;
-				const ang = (rI / rayCount) * Math.PI * 2.0 + (((ph >>> 8) & 0xFF) / 255.0) * 0.08;
-				const cosA = Math.cos(ang);
-				const sinA = Math.sin(ang);
-				let prevR = 12.0;
-				let prevY = M.sampleTerrainHeight(scx + cosA * prevR, scz + sinA * prevR, this.worldSeed);
+			let pierCount = 0;
+			for (let ringIdx = 0; ringIdx !== 32; ringIdx++) {
+				if (pierCount >= 4) break;
+				const ang = (ringIdx / 32.0) * Math.PI * 2.0;
+				const outX = Math.cos(ang);
+				const outZ = Math.sin(ang);
+				const outYaw = Math.atan2(-outX, -outZ);
 				for (let curR = 16.0; rad * 1.25 >= curR; curR += 4.0) {
-					const sx = scx + cosA * curR;
-					const sz = scz + sinA * curR;
-					const curY = M.sampleTerrainHeight(sx, sz, this.worldSeed);
-					if (prevY >= 0.35 && 0.15 >= curY) {
-						const gx = M.sampleTerrainHeight(sx + 3.0, sz, this.worldSeed) - M.sampleTerrainHeight(sx - 3.0, sz, this.worldSeed);
-						const gz = M.sampleTerrainHeight(sx, sz + 3.0, this.worldSeed) - M.sampleTerrainHeight(sx, sz - 3.0, this.worldSeed);
-						const glen = Math.hypot(gx, gz);
-						const nx = glen > 0.001 ? -gx / glen : cosA;
-						const nz = glen > 0.001 ? -gz / glen : sinA;
-
-						let tooClose = false;
-						for (let pI = 0; pI !== placedPiers.length; pI++) {
-							if (14.0 > Math.hypot(sx - placedPiers[pI][0], sz - placedPiers[pI][1])) {
-								tooClose = true;
-								break;
-							}
-						}
-						if (!tooClose) {
-							placedPiers.push([sx, sz]);
-							const outYaw = Math.atan2(-nx, -nz);
-							const sinO = Math.sin(outYaw);
-							const cosO = Math.cos(outYaw);
-							const pierX = sx - sinO * 4.2;
-							const pierZ = sz - cosO * 4.2;
-							buildings.push({ aid: 29, shape: 'wooden_pier', x: pierX, y: 0.0, z: pierZ, yaw: outYaw, halfW: 1.8, halfD: 6.0, height: 0.96 });
+					const sx = scx + outX * curR;
+					const sz = scz + outZ * curR;
+					const hVal = M.sampleTerrainHeight(sx, sz, this.worldSeed);
+					if (0.25 >= hVal && hVal >= -0.35) {
+						const pierX = sx + outX * 5.2;
+						const pierZ = sz + outZ * 5.2;
+						if (-0.45 >= M.sampleTerrainHeight(pierX, pierZ, this.worldSeed)) {
+							const ph = hash2dU32(seed, pierX | 0, pierZ | 0);
+							buildings.push({ aid: 3300, shape: 'wooden_pier', x: pierX, y: 0.0, z: pierZ, yaw: outYaw, halfW: 1.8, halfD: 6.0, height: 0.96 });
 							if ((ph & 1) === 0) {
-								const cxBank = sx + sinO * 2.8 + cosO * 2.2;
-								const czBank = sz + cosO * 2.8 - sinO * 2.2;
+								const cxBank = sx + Math.sin(outYaw) * 2.8 + Math.cos(outYaw) * 2.2;
+								const czBank = sz + Math.cos(outYaw) * 2.8 - Math.sin(outYaw) * 2.2;
 								if (M.sampleTerrainHeight(cxBank, czBank, this.worldSeed) >= 0.15) {
-									props.push({ aid: 31, shape: 'cargo_stack', x: cxBank, y: Math.max(0.05, this.sampleGradedHeight(cxBank, czBank)), z: czBank, yaw: outYaw, radius: 1.1, height: 0.95 });
+									props.push({ aid: 3660, shape: 'cargo_stack', x: cxBank, y: Math.max(0.05, this.sampleGradedHeight(cxBank, czBank)), z: czBank, yaw: outYaw, radius: 1.1, height: 0.95 });
 								}
 							}
 							if (((ph >>> 2) & 1) === 0) {
-								const bx = pierX + cosO * 3.2 - sinO * 1.5;
-								const bz = pierZ - sinO * 3.2 - cosO * 1.5;
-								if (-0.2 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
-									props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw, radius: 2.2, height: 0.65 });
+								const bxBoat = pierX + Math.cos(outYaw) * 3.8;
+								const bzBoat = pierZ - Math.sin(outYaw) * 3.8;
+								if (-0.5 >= M.sampleTerrainHeight(bxBoat, bzBoat, this.worldSeed)) {
+									props.push({ aid: 3680, shape: 'moored_boat', x: bxBoat, y: 0.0, z: bzBoat, yaw: outYaw, radius: 2.2, height: 0.65 });
 								}
 							}
+							pierCount++;
+
+							pierCount++;
+							break;
 						}
-						break;
 					}
-					prevR = curR;
-					prevY = curY;
 				}
 			}
 		}
 
-		s.layout = { streets, buildings, walls, props };
-		return s.layout;
+		const layout = { streets, buildings, walls, props, signposts };
+		s.layout = layout;
+		return layout;
 	}
+
 
 	resolveSettlementCollisions(x, y, z, r) {
 		const rx = Math.floor(x / REGION_SIZE);
@@ -1395,10 +1686,11 @@ export class WorldClient {
 							floorY = topY;
 						}
 					} else {
-						[lx, lz] = this._pushCircleFromAabb(lx, lz, r, -hw, hw, -hd, hd);
+						[lx, lz] = this._pushCircleFromAabb(lx, lz, r + 0.14, -hw, hw, -hd, hd);
 						x = b.x + (lx * cosY + lz * sinY);
 						z = b.z + (-lx * sinY + lz * cosY);
 					}
+
 				}
 
 
@@ -1741,8 +2033,26 @@ export class WorldClient {
 		return { floraInst, mineralInst, objects };
 	}
 
+	_setExteriorBuildingVisible(b, visible) {
+		if (!b) return;
+		const cx = Math.floor(b.x / CONFIG.CHUNK_SIZE);
+		const cz = Math.floor(b.z / CONFIG.CHUNK_SIZE);
+		const chunk = this.chunks.get(`${cx},${cz}`);
+		if (!chunk || !chunk.seedMeshes) return;
+		for (const holder of chunk.seedMeshes.values()) {
+			const wx = holder.position.x + cx * CONFIG.CHUNK_SIZE;
+			const wz = holder.position.z + cz * CONFIG.CHUNK_SIZE;
+			if (0.5 >= Math.abs(wx - b.x) && 0.5 >= Math.abs(wz - b.z)) {
+				holder.visible = visible;
+			}
+		}
+	}
+
 	enterBuildingInterior(rx, rz, bIdx, b, useOffset = true) {
 		this.clearActiveInterior();
+		if (!useOffset) {
+			this._setExteriorBuildingVisible(b, false);
+		}
 		const iw = Math.max(1.4, b.halfW - 0.16);
 		const id = Math.max(1.4, b.halfD - 0.16);
 		const ih = Math.max(2.2, (b.height || 3.2) - 0.12);
@@ -1757,7 +2067,6 @@ export class WorldClient {
 		group.name = 'ActiveInteriorRoom';
 		group.position.set(anchorX - this.floatingOrigin[0], anchorY - this.floatingOrigin[1], anchorZ - this.floatingOrigin[2]);
 		group.rotation.y = roomYaw;
-
 
 		const floorMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.85 });
 		const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9bca6, roughness: 0.90 });
@@ -1833,6 +2142,9 @@ export class WorldClient {
 	}
 
 	clearActiveInterior() {
+		if (this.activeInterior && !this.activeInterior.useOffset) {
+			this._setExteriorBuildingVisible(this.activeInterior.b, true);
+		}
 		if (this._interiorGroup) {
 			this.scene.remove(this._interiorGroup);
 			this._interiorGroup = null;
