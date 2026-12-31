@@ -231,6 +231,21 @@ export class GameClient {
 		const oy = this.entities.pos[p3 + 1] + this.entities.bounds[localIdx * 2 + 1] * 1.5;
 		const oz = this.entities.pos[p3 + 2];
 
+		const cosP = Math.cos(pitch);
+		const dx = -Math.sin(yaw) * cosP;
+		const dy = Math.sin(pitch);
+		const dz = -Math.cos(yaw) * cosP;
+
+		const isLookingAtDoor = (doorX, doorY, doorZ) => {
+			const vx = doorX - ox;
+			const vy = (doorY + 1.15) - oy;
+			const vz = doorZ - oz;
+			const t = vx * dx + vy * dy + vz * dz;
+			if (0.1 >= t || t > 3.6) return false;
+			const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+			return 0.75 >= perpSq;
+		};
+
 		// 1. Check active interior exit door
 		if (this.world.activeInterior) {
 			const room = this.world.activeInterior;
@@ -238,7 +253,7 @@ export class GameClient {
 			const rCos = Math.cos(room.roomYaw);
 			const exitX = room.anchorX - rSin * room.id;
 			const exitZ = room.anchorZ - rCos * room.id;
-			if (3.4 >= Math.hypot(ox - exitX, oz - exitZ)) {
+			if (isLookingAtDoor(exitX, room.anchorY, exitZ)) {
 				this._flashDoorCurtain();
 				const sinB = Math.sin(room.b.yaw);
 				const cosB = Math.cos(room.b.yaw);
@@ -263,9 +278,10 @@ export class GameClient {
 				const cosB = Math.cos(b.yaw);
 				const doorX = b.x - sinB * b.halfD;
 				const doorZ = b.z - cosB * b.halfD;
-				if (3.2 >= Math.hypot(ox - doorX, oz - doorZ)) {
+				if (isLookingAtDoor(doorX, b.y, doorZ)) {
 					this._flashDoorCurtain();
-					const useOffset = this.world.useOffsetInteriors !== false;
+					// const useOffset = this.world.useOffsetInteriors !== false;
+					const useOffset = Boolean(this.world.useOffsetInteriors);
 					this.world.enterBuildingInterior(rx, rz, bIdx, b, useOffset);
 					const room = this.world.activeInterior;
 					this.entities.pos[p3] = room.anchorX - Math.sin(room.roomYaw) * (room.id - 0.85);
@@ -277,11 +293,6 @@ export class GameClient {
 				}
 			}
 		}
-
-		const cosP = Math.cos(pitch);
-		const dx = -Math.sin(yaw) * cosP;
-		const dy = Math.sin(pitch);
-		const dz = -Math.cos(yaw) * cosP;
 
 		let bestHandle = CONFIG.NULL_ENTITY;
 		let bestDist = 4.2;

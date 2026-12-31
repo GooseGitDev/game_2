@@ -281,6 +281,10 @@ class GameServer:
 				_, _, _, offset_ticks = struct.unpack_from(LE + "BIHi", data, 0)
 				self.systems.time_offset_ticks = int(offset_ticks)
 
+			elif spawn_aid == 0xFFFC and len(data) >= 11 and p_idx != 0:
+				_, _, _, j_mult = struct.unpack_from(LE + "BIHf", data, 0)
+				self.physics.player_jump_mult[p_idx] = max(0.2, min(15.0, float(j_mult)))
+
 
 			elif p_idx != 0 and 0 < spawn_aid < self.schema.archetype_count:
 				yaw = float(self.entities.yaw_pitch[p_idx, 0])
@@ -356,8 +360,9 @@ class GameServer:
 
 			door_x = float(b["x"]) - sin_b * hd
 			door_z = float(b["z"]) - cos_b * hd
-			if cur_int is None and math.hypot(ax - door_x, az - door_z) > 4.2:
+			if cur_int is None and math.hypot(ax - door_x, az - door_z) > 5.8:
 				return
+
 
 			if use_offset:
 				anchor_x = float((cx * 64 + b_idx) * 256)
@@ -391,6 +396,9 @@ class GameServer:
 				"rx": cx,
 				"rz": cz,
 				"b_idx": b_idx,
+				"shape": b["archetype_key"].replace("struct_", ""),
+				"wing": b.get("wing"),
+				"bh": int(b.get("bh", 0)),
 				"use_offset": use_offset,
 				"anchor_x": anchor_x,
 				"anchor_y": anchor_y,
@@ -404,6 +412,8 @@ class GameServer:
 				"door_out_z": float(b["z"]) - cos_b * (hd + 1.15),
 				"ext_yaw": byaw,
 			}
+
+
 			return
 
 		if target_handle == CFG.NULL_ENTITY and seed_obj_idx != 0xFFFF:
@@ -465,6 +475,66 @@ class GameServer:
 				self.entities.flags[i_idx] = int(self.entities.flags[i_idx]) | CFG.FLAG_RENDERABLE | CFG.FLAG_PHYSICS
 				self.entities.mark_dirty(i_idx, CFG.DELTA_POS | CFG.DELTA_FLAGS | CFG.DELTA_CONTAINER, persist=True)
 
+	# async def _simulation_loop(self) -> None:
+	# 	dt = CFG.SERVER_FIXED_DT
+	# 	next_tick_time = time.perf_counter()
+
+	# 	while self._running:
+	# 		now = time.perf_counter()
+	# 		sleep_for = next_tick_time - now
+	# 		if sleep_for > 0.0:
+	# 			await asyncio.sleep(sleep_for)
+	# 		next_tick_time += dt
+	# 		if time.perf_counter() - next_tick_time > 0.25:
+	# 			next_tick_time = time.perf_counter() + dt
+
+	# 		# 1. Step Systemic Simulation & Physics
+	# 		self.systems.step(dt)
+	# 		self.physics.step(dt)
+
+	# 		# 2. Rebuild AOI Spatial Hash & Ensure Chunks / Citizens Around Active Players
+	# 		self.network.rebuild_aoi_grid()
+	# 		player_states: List[Tuple[float, float, float]] = []
+	# 		for session in list(self.network.sessions.values()):
+	# 			p_idx = self.entities.resolve_index(session.entity_handle)
+	# 			if p_idx != 0:
+	# 				px = float(self.entities.pos[p_idx, 0])
+	# 				pz = float(self.entities.pos[p_idx, 2])
+	# 				pyaw = float(self.entities.yaw_pitch[p_idx, 0])
+	# 				player_states.append((px, pz, pyaw))
+	# 				cx, cz = self.world.world_to_chunk(px, pz)
+	# 				self._ensure_chunks_around(cx, cz)
+
+	# 		if player_states and (self.systems.world_tick % 10) == 0:
+	# 			self.world.sync_citizens_around_players(player_states)
+
+
+
+	# 		# 3. Broadcast AOI Binary Snapshots to Connected Clients
+	# 		wtick = self.systems.world_tick
+	# 		for uid, session in list(self.network.sessions.items()):
+	# 			packets = self.network.build_aoi_packets_for_session(session, wtick)
+	# 			if packets:
+	# 				try:
+	# 					for pkt in packets:
+	# 						await session.websocket.send_bytes(pkt)
+	# 				except Exception:
+	# 					self.on_client_disconnected(uid)
+
+	# 		self.network.clear_network_dirty_flags()
+
+
+	# 		# 4. Hot-reload data schemas every 5 seconds (100 ticks)
+	# 		if wtick - self._last_schema_check_tick >= 100:
+	# 			self._last_schema_check_tick = wtick
+	# 			self.schema.reload(force=False)
+
+	# 		# 5. Periodic Delta-Only PostgreSQL Flush every 15 seconds (300 ticks)
+	# 		if wtick - self._last_db_flush_tick >= 300:
+	# 			self._last_db_flush_tick = wtick
+	# 			asyncio.create_task(self.persistence.flush_dirty_deltas(force_all=False))
+
+
 	async def _simulation_loop(self) -> None:
 		dt = CFG.SERVER_FIXED_DT
 		next_tick_time = time.perf_counter()
@@ -478,53 +548,51 @@ class GameServer:
 			if time.perf_counter() - next_tick_time > 0.25:
 				next_tick_time = time.perf_counter() + dt
 
-			# 1. Step Systemic Simulation & Physics
-			self.systems.step(dt)
-			self.physics.step(dt)
+			try:
+				# 1. Step Systemic Simulation & Physics
+				self.systems.step(dt)
+				self.physics.step(dt)
 
-			# 2. Rebuild AOI Spatial Hash & Ensure Chunks / Citizens Around Active Players
-			self.network.rebuild_aoi_grid()
-			player_states: List[Tuple[float, float, float]] = []
-			for session in list(self.network.sessions.values()):
-				p_idx = self.entities.resolve_index(session.entity_handle)
-				if p_idx != 0:
-					px = float(self.entities.pos[p_idx, 0])
-					pz = float(self.entities.pos[p_idx, 2])
-					pyaw = float(self.entities.yaw_pitch[p_idx, 0])
-					player_states.append((px, pz, pyaw))
-					cx, cz = self.world.world_to_chunk(px, pz)
-					self._ensure_chunks_around(cx, cz)
+				# 2. Rebuild AOI Spatial Hash & Ensure Chunks / Citizens Around Active Players
+				self.network.rebuild_aoi_grid()
+				player_states: List[Tuple[float, float, float]] = []
+				for session in list(self.network.sessions.values()):
+					p_idx = self.entities.resolve_index(session.entity_handle)
+					if p_idx != 0:
+						px = float(self.entities.pos[p_idx, 0])
+						pz = float(self.entities.pos[p_idx, 2])
+						pyaw = float(self.entities.yaw_pitch[p_idx, 0])
+						player_states.append((px, pz, pyaw))
+						cx, cz = self.world.world_to_chunk(px, pz)
+						self._ensure_chunks_around(cx, cz)
 
-			if player_states and (self.systems.world_tick % 10) == 0:
-				self.world.sync_citizens_around_players(player_states)
+				if player_states and (self.systems.world_tick % 10) == 0:
+					self.world.sync_citizens_around_players(player_states)
 
+				# 3. Broadcast AOI Binary Snapshots to Connected Clients
+				wtick = self.systems.world_tick
+				for uid, session in list(self.network.sessions.items()):
+					packets = self.network.build_aoi_packets_for_session(session, wtick)
+					if packets:
+						try:
+							for pkt in packets:
+								await session.websocket.send_bytes(pkt)
+						except Exception:
+							self.on_client_disconnected(uid)
 
+				self.network.clear_network_dirty_flags()
 
-			# 3. Broadcast AOI Binary Snapshots to Connected Clients
-			wtick = self.systems.world_tick
-			for uid, session in list(self.network.sessions.items()):
-				packets = self.network.build_aoi_packets_for_session(session, wtick)
-				if packets:
-					try:
-						for pkt in packets:
-							await session.websocket.send_bytes(pkt)
-					except Exception:
-						self.on_client_disconnected(uid)
+				# 4. Hot-reload data schemas every 5 seconds (100 ticks)
+				if wtick - self._last_schema_check_tick >= 100:
+					self._last_schema_check_tick = wtick
+					self.schema.reload(force=False)
 
-			self.network.clear_network_dirty_flags()
-
-
-			# 4. Hot-reload data schemas every 5 seconds (100 ticks)
-			if wtick - self._last_schema_check_tick >= 100:
-				self._last_schema_check_tick = wtick
-				self.schema.reload(force=False)
-
-			# 5. Periodic Delta-Only PostgreSQL Flush every 15 seconds (300 ticks)
-			if wtick - self._last_db_flush_tick >= 300:
-				self._last_db_flush_tick = wtick
-				asyncio.create_task(self.persistence.flush_dirty_deltas(force_all=False))
-
-
+				# 5. Periodic Delta-Only PostgreSQL Flush every 15 seconds (300 ticks)
+				if wtick - self._last_db_flush_tick >= 300:
+					self._last_db_flush_tick = wtick
+					asyncio.create_task(self.persistence.flush_dirty_deltas(force_all=False))
+			except Exception:
+				logger.exception("Simulation loop tick exception:")
 
 
 
@@ -532,61 +600,3 @@ class GameServer:
 
 
 
-
-
-
-# # services/app/game_server.py
-# import asyncio
-# import math
-# import time
-# from services.app.ecs_registry_server import create_registry
-# from services.app.network_server import broadcast_state
-# from services.app.world_server import get_terrain_height
-
-# server_registry = create_registry()
-
-# def movement_system(registry: dict, dt: float):
-#     base_speed = registry["walk_speed"]
-#     seed = registry["seed"]
-
-#     for eid, inp in registry["inputs"].items():
-#         if not registry["connected"].get(eid, False):
-#             continue
-
-#         yaw = inp.get("yaw", 0.0)
-#         registry["yaw"][eid] = yaw
-
-#         strafe = inp.get("move_x", 0.0)
-#         forward = inp.get("move_z", 0.0)
-#         mag = math.hypot(strafe, forward)
-#         if mag > 1.0:
-#             strafe /= mag
-#             forward /= mag
-
-#         speed = base_speed * (1.65 if inp.get("sprint") else 1.0)
-#         fwd_x, fwd_z = -math.sin(yaw), -math.cos(yaw)
-#         right_x, right_z = math.cos(yaw), -math.sin(yaw)
-
-#         vx = (fwd_x * forward + right_x * strafe) * speed
-#         vz = (fwd_z * forward + right_z * strafe) * speed
-
-#         registry["vel_x"][eid] = vx
-#         registry["vel_z"][eid] = vz
-
-#         nx = registry["pos_x"][eid] + vx * dt
-#         nz = registry["pos_z"][eid] + vz * dt
-#         registry["pos_x"][eid] = nx
-#         registry["pos_z"][eid] = nz
-#         registry["pos_y"][eid] = get_terrain_height(seed, nx, nz, registry["layer"][eid])
-
-# async def run_server_loop(registry: dict, tick_rate: int = 30):
-#     tick_duration = 1.0 / tick_rate
-#     last_time = time.perf_counter()
-#     while True:
-#         now = time.perf_counter()
-#         dt = now - last_time
-#         last_time = now
-#         movement_system(registry, dt)
-#         await broadcast_state(registry)
-#         elapsed = time.perf_counter() - now
-#         await asyncio.sleep(max(0.0, tick_duration - elapsed))

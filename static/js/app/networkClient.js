@@ -183,6 +183,16 @@ export class NetworkClient {
 		this.ws.send(buf);
 	}
 
+	sendDebugSetJumpMult(jumpMult) {
+		if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+		const buf = new ArrayBuffer(11);
+		const view = new DataView(buf);
+		view.setUint8(0, CONFIG.OP_C_DEBUG_SPAWN);
+		view.setUint32(1, this.worldTick >>> 0, true);
+		view.setUint16(5, 0xFFFC, true);
+		view.setFloat32(7, jumpMult, true);
+		this.ws.send(buf);
+	}
 
 	sendContainerOp(subOp, itemHandle, targetContainer, targetSocket = CONFIG.INVALID_LIMB_INDEX) {
 		const v = this._containerView;

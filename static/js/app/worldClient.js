@@ -71,7 +71,7 @@ export class WorldClient {
 		this.worldRoot.name = 'WorldRoot';
 		this.scene.add(this.worldRoot);
 
-		this.useOffsetInteriors = true;
+		this.useOffsetInteriors = false;
 
 		this.activeInterior = null;
 		this._interiorGroup = null;
@@ -538,237 +538,39 @@ export class WorldClient {
 		return best;
 	}
 
-	// getSettlementLayout(s) {
-	// 	if (s.layout) return s.layout;
-
-	// 	const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
-	// 	const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
-	// 	const shapeType = (seed >>> 6) % 4;
-	// 	const poly = this._buildPerimeterPolygon(s);
-
-	// 	const streets = [];
-	// 	const buildings = [];
-	// 	const walls = [];
-	// 	const props = [];
-
-	// 	props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25 });
-
-	// 	let isPort = false;
-	// 	for (let chk = 0; chk !== 12; chk++) {
-	// 		const ca = (chk / 12.0) * Math.PI * 2.0;
-	// 		if (0.45 > M.sampleTerrainHeight(scx + Math.cos(ca) * rad, scz + Math.sin(ca) * rad, this.worldSeed)) {
-	// 			isPort = true;
-	// 			break;
-	// 		}
-	// 	}
-	// 	s.isPort = isPort;
-
-	// 	if (shapeType === 0 || shapeType === 1) {
-	// 		const hx = rad * (shapeType === 1 ? 1.38 : 1.12);
-	// 		const hz = rad * (shapeType === 1 ? 0.64 : 0.88);
-	// 		streets.push([scx - hx - 4.0, scz, scx + hx + 4.0, scz, 2.8]);
-	// 		streets.push([scx, scz - hz - 4.0, scx, scz + hz + 4.0, 2.8]);
-
-	// 		const stepZ = 24.0;
-	// 		const zLanes = [0.0];
-	// 		for (let k = 1; hz - 12.0 >= k * stepZ; k++) {
-	// 			zLanes.push(-k * stepZ, k * stepZ);
-	// 		}
-
-	// 		for (const zl of zLanes) {
-	// 			if (Math.abs(zl) > 1.0) {
-	// 				streets.push([scx - hx + 6.0, scz + zl, scx + hx - 6.0, scz + zl, 2.1]);
-	// 			}
-	// 			for (const side of [-1.0, 1.0]) {
-	// 				const rowZ = scz + zl + side * 9.5;
-	// 				if (Math.abs(rowZ - scz) > hz - 8.5) continue;
-	// 				const byaw = side > 0.0 ? 0.0 : Math.PI;
-	// 				let cursorX = scx - hx + 11.0;
-	// 				let lotIdx = 0;
-	// 				while (scx + hx - 11.0 >= cursorX) {
-	// 					if (11.0 > Math.abs(cursorX - scx)) {
-	// 						cursorX += 12.0;
-	// 						continue;
-	// 					}
-	// 					const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
-	// 					const spec = this._pickBuildingSpec(bh, tier, true);
-	// 					if (cursorX + spec.hw > scx + hx - 8.0 || Math.abs(rowZ - scz) + spec.hd > hz - 4.5) {
-	// 						cursorX += 8.0;
-	// 						lotIdx++;
-	// 						continue;
-	// 					}
-
-	// 					const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
-	// 					if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
-	// 						const gy = this.sampleGradedHeight(cursorX, rowZ);
-	// 						buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd });
-	// 					} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
-	// 						buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3 });
-	// 					}
-	// 					cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
-	// 					lotIdx++;
-	// 				}
-	// 			}
-	// 		}
-	// 	} else {
-	// 		const spokes = shapeType === 2 ? 8 : poly.length;
-	// 		for (let sp = 0; sp !== spokes; sp++) {
-	// 			const ang = (sp / spokes) * Math.PI * 2.0;
-	// 			streets.push([scx, scz, scx + Math.cos(ang) * (rad + 2.0), scz + Math.sin(ang) * (rad + 2.0), 2.5]);
-	// 		}
-
-	// 		let ringR = 22.0;
-	// 		let rIdx = 0;
-	// 		while (rad - 13.0 >= ringR) {
-	// 			const ringSegs = shapeType === 2 ? 16 : spokes;
-	// 			for (let sp = 0; sp !== ringSegs; sp++) {
-	// 				const a0 = (sp / ringSegs) * Math.PI * 2.0;
-	// 				const a1 = ((sp + 1) / ringSegs) * Math.PI * 2.0;
-	// 				streets.push([
-	// 					scx + Math.cos(a0) * ringR, scz + Math.sin(a0) * ringR,
-	// 					scx + Math.cos(a1) * ringR, scz + Math.sin(a1) * ringR,
-	// 					2.0
-	// 				]);
-	// 			}
-	// 			const slotCount = Math.max(6, Math.floor((2.0 * Math.PI * ringR) / 15.5));
-	// 			for (let i = 0; i !== slotCount; i++) {
-	// 				const ang = (i / slotCount) * Math.PI * 2.0 + 0.25 + rIdx * 0.31;
-	// 				const hx = scx + Math.cos(ang) * ringR;
-	// 				const hz = scz + Math.sin(ang) * ringR;
-	// 				const lotRawY = M.sampleTerrainHeight(hx, hz, this.worldSeed);
-	// 				const hyaw = Math.atan2(-(scx - hx), -(scz - hz));
-	// 				if (lotRawY >= 0.90 && 0.20 >= this.sampleRoadFactor(hx, hz)) {
-	// 					const gy = this.sampleGradedHeight(hx, hz);
-	// 					const bh = hash2dU32(seed, rIdx * 53 + i, i * 19);
-	// 					const spec = this._pickBuildingSpec(bh, tier, ringR >= 38.0);
-	// 					buildings.push({ aid: spec.aid, shape: spec.shape, x: hx, y: gy, z: hz, yaw: hyaw, halfW: spec.hw, halfD: spec.hd });
-	// 				} else if (lotRawY >= -1.4 && 0.90 > lotRawY) {
-	// 					buildings.push({ aid: 30, shape: 'harbor_warehouse', x: hx, y: 0.0, z: hz, yaw: hyaw, halfW: 4.3, halfD: 5.3 });
-	// 				}
-	// 			}
-	// 			ringR += 24.0;
-	// 			rIdx++;
-	// 		}
-	// 	}
-
-	// 	for (let m = 0; m !== 2; m++) {
-	// 		const mang = m * Math.PI + 0.85;
-	// 		const mx = scx + Math.cos(mang) * 8.5;
-	// 		const mz = scz + Math.sin(mang) * 8.5;
-	// 		if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
-	// 			props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4 });
-	// 		}
-	// 	}
-
-	// 	for (let lIdx = 0; lIdx !== 4; lIdx++) {
-	// 		const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
-	// 		const lx = scx + Math.cos(lang) * 7.2;
-	// 		const lz = scz + Math.sin(lang) * 7.2;
-	// 		if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
-	// 			props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35 });
-	// 		}
-	// 	}
-
-	// 	const segWidth = isTown ? 4.3 : 3.0;
-	// 	const wallAid = isTown ? 18 : 19;
-	// 	const wallShape = isTown ? 'stone_wall' : 'wood_fence';
-	// 	const halfLen = isTown ? 2.2 : 1.55;
-	// 	const halfThick = isTown ? 0.32 : 0.16;
-	// 	const towerStep = shapeType === 2 ? 4 : 1;
-
-	// 	for (let eIdx = 0; eIdx !== poly.length; eIdx++) {
-	// 		const p0 = poly[eIdx];
-	// 		const p1 = poly[(eIdx + 1) % poly.length];
-	// 		const edx = p1[0] - p0[0];
-	// 		const edz = p1[1] - p0[1];
-	// 		const elen = Math.hypot(edx, edz);
-	// 		const steps = Math.max(1, Math.ceil(elen / segWidth));
-	// 		const wyaw = Math.atan2(-edz, edx);
-
-	// 		for (let st = 0; st !== steps; st++) {
-	// 			const u = (st + 0.5) / steps;
-	// 			const wx = p0[0] + edx * u;
-	// 			const wz = p0[1] + edz * u;
-	// 			const wRawY = M.sampleTerrainHeight(wx, wz, this.worldSeed);
-
-	// 			if (0.55 > wRawY) {
-	// 				if (isPort && (st % 5) === 2 && wRawY >= -1.8 && 0.45 >= wRawY) {
-	// 					const outYaw = Math.atan2(-(wx - scx), -(wz - scz));
-	// 					const sinO = Math.sin(outYaw);
-	// 					const cosO = Math.cos(outYaw);
-	// 					const px = wx - sinO * 4.5;
-	// 					const pz = wz - cosO * 4.5;
-	// 					buildings.push({ aid: 29, shape: 'wooden_pier', x: px, y: 0.0, z: pz, yaw: outYaw, halfW: 1.8, halfD: 6.0 });
-	// 					props.push({ aid: 31, shape: 'cargo_stack', x: wx + cosO * 2.4, y: Math.max(0.05, this.sampleGradedHeight(wx + cosO * 2.4, wz - sinO * 2.4)), z: wz - sinO * 2.4, yaw: outYaw, radius: 1.1 });
-	// 					const bx = px - sinO * 5.5 + cosO * 3.4;
-	// 					const bz = pz - cosO * 5.5 - sinO * 3.4;
-	// 					if (0.0 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
-	// 						props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw + Math.PI * 0.5, radius: 2.2 });
-	// 					}
-	// 				}
-	// 				continue;
-	// 			}
-
-	// 			if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
-
-	// 			let onStreet = false;
-	// 			for (let sIdx = 0; sIdx !== streets.length; sIdx++) {
-	// 				const stSeg = streets[sIdx];
-	// 				const abx = stSeg[2] - stSeg[0];
-	// 				const abz = stSeg[3] - stSeg[1];
-	// 				const lsq = abx * abx + abz * abz;
-	// 				if (lsq > 0.1) {
-	// 					const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
-
-	// 					if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
-	// 						onStreet = true;
-	// 						break;
-	// 					}
-	// 				}
-	// 			}
-	// 			if (onStreet) continue;
-	// 			walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
-	// 		}
-
-	// 		if (isTown && (eIdx % towerStep) === 0 && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.55) {
-	// 			props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15 });
-	// 		}
-	// 	}
-
-	// 	s.layout = { streets, buildings, walls, props };
-	// 	return s.layout;
-	// }
-
 	_evalBuildingRoofY(shape, byBase, lx, lz, hw, hd) {
 		if (shape === 'wooden_pier') return [0.68, 0.96];
 		if (shape === 'harbor_warehouse') {
-			const t = Math.max(0.0, 1.0 - Math.abs(lx) / Math.max(0.1, hw));
-			return [0.62, 4.07 + 2.05 * t];
+			return [0.62, 5.03];
 		}
 		if (shape === 'cottage') {
-			const t = Math.max(0.0, 1.0 - Math.abs(lx) / Math.max(0.1, hw));
-			return [byBase - 2.4, byBase + 2.82 + 1.65 * t];
+			const t = Math.max(0.0, 1.0 - Math.abs(lx) / Math.max(0.1, hw + 0.4));
+			return [byBase - 2.4, byBase + 3.10 + 2.05 * t];
 		}
 		if (shape === 'longhouse') {
-			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd));
-			return [byBase - 2.4, byBase + 3.14 + 1.95 * t];
+			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd + 0.45));
+			return [byBase - 2.4, byBase + 3.36 + 2.45 * t];
 		}
 		if (shape === 'manor') {
-			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd));
-			return [byBase - 2.4, byBase + 5.52 + 2.50 * t];
+			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd + 0.7));
+			return [byBase - 2.4, byBase + 6.36 + 3.10 * t];
 		}
 		if (shape === 'smithy') {
-			if (lx > 1.9) return [byBase - 2.4, byBase + 4.90];
-			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd));
-			return [byBase - 2.4, byBase + 3.02 + 1.75 * t];
+			if (lx > 3.1) return [byBase - 2.4, byBase + 5.60];
+			const t = Math.max(0.0, 1.0 - Math.abs(lz) / Math.max(0.1, hd + 0.4));
+			return [byBase - 2.4, byBase + 3.26 + 2.15 * t];
 		}
 		if (shape === 'chapel') {
-			if (-3.4 >= lz && 1.8 >= Math.abs(lx)) return [byBase - 2.4, byBase + 7.80];
-			const t = Math.max(0.0, 1.0 - Math.abs(lx) / Math.max(0.1, hw));
-			return [byBase - 2.4, byBase + 4.80 + 2.85 * t];
+			if (-6.8 >= lz && 2.4 >= Math.abs(lx)) {
+				const st = Math.max(0.0, 1.0 - Math.hypot(lx, lz + 9.2) / 3.4);
+				return [byBase - 2.4, byBase + 10.2 + 4.8 * st];
+			}
+			const t = Math.max(0.0, 1.0 - Math.abs(lx) / Math.max(0.1, hw + 0.5));
+			return [byBase - 2.4, byBase + 5.56 + 3.65 * t];
 		}
 		return [byBase - 2.4, byBase + 3.2];
 	}
+
 
 	_pushCircleFromAabb(lx, lz, r, minX, maxX, minZ, maxZ) {
 		const cx = Math.max(minX, Math.min(maxX, lx));
@@ -1077,260 +879,20 @@ export class WorldClient {
 
 
 
+	_generateSettlementName(seed) {
+		const prefixes = [
+			'Oak', 'High', 'Iron', 'Silver', 'Ash', 'Thorn', 'Briar', 'Stone',
+			'Raven', 'White', 'Red', 'Frost', 'Alder', 'Barrow', 'Harrow', 'Dun'
+		];
+		const suffixes = [
+			'haven', 'barrow', 'ford', 'mere', 'wick', 'watch', 'vale', 'bridge',
+			'keep', 'stead', 'gate', 'hollow', 'crest', 'moor', 'wood', 'shire'
+		];
+		const h = hash2dU32(seed, 4219, 8837);
+		return `${prefixes[h % prefixes.length]}${suffixes[(h >>> 8) % suffixes.length]}`;
+	}
 
 
-	// getSettlementLayout(s) {
-	// 	if (s.layout) return s.layout;
-
-	// 	const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
-	// 	const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
-	// 	const stamps = this._getSettlementStamps(s);
-
-	// 	const streets = [];
-	// 	const buildings = [];
-	// 	const walls = [];
-	// 	const props = [];
-	// 	const signposts = [];
-
-
-	// 	props.push({ aid: 20, shape: 'well', x: scx, y: baseY, z: scz, yaw: 0.0, radius: 1.25, height: 1.0 });
-
-	// 	let isPort = false;
-	// 	for (let chk = 0; chk !== 16; chk++) {
-	// 		const ca = (chk / 16.0) * Math.PI * 2.0;
-	// 		if (0.65 > M.sampleTerrainHeight(scx + Math.cos(ca) * (rad * 1.15), scz + Math.sin(ca) * (rad * 1.15), this.worldSeed)) {
-	// 			isPort = true;
-	// 			break;
-	// 		}
-	// 	}
-	// 	s.isPort = isPort;
-
-	// 	let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-	// 	for (const st of stamps) {
-	// 		if (minX > st.cx - st.hx) minX = st.cx - st.hx;
-	// 		if (st.cx + st.hx > maxX) maxX = st.cx + st.hx;
-	// 		if (minZ > st.cz - st.hz) minZ = st.cz - st.hz;
-	// 		if (st.cz + st.hz > maxZ) maxZ = st.cz + st.hz;
-	// 	}
-
-	// 	for (let i = 0; i !== stamps.length - 1; i++) {
-	// 		streets.push([stamps[i].cx, stamps[i].cz, stamps[i + 1].cx, stamps[i + 1].cz, 2.6]);
-	// 	}
-
-	// 	let zCursor = scz - Math.floor((scz - minZ) / 24.0) * 24.0;
-	// 	while (maxZ - 8.0 >= zCursor) {
-	// 		let segStart = null;
-	// 		for (let xScan = minX; maxX >= xScan; xScan += 4.0) {
-	// 			const inside = 0.94 >= this._settlementNormDist(xScan, zCursor, s) && M.sampleTerrainHeight(xScan, zCursor, this.worldSeed) >= 0.45;
-	// 			if (inside && segStart === null) {
-	// 				segStart = xScan;
-	// 			} else if ((!inside || xScan + 4.0 > maxX) && segStart !== null) {
-	// 				if (xScan - segStart >= 16.0) {
-	// 					streets.push([segStart, zCursor, xScan, zCursor, 2.2]);
-	// 				}
-	// 				segStart = null;
-	// 			}
-	// 		}
-
-	// 		for (const side of [-1.0, 1.0]) {
-	// 			const rowZ = zCursor + side * 9.5;
-	// 			const byaw = side > 0.0 ? 0.0 : Math.PI;
-	// 			let cursorX = minX + 8.0;
-	// 			let lotIdx = 0;
-	// 			while (maxX - 8.0 >= cursorX) {
-	// 				if (10.5 > Math.abs(cursorX - scx) && 10.5 > Math.abs(rowZ - scz)) {
-	// 					cursorX += 12.0;
-	// 					continue;
-	// 				}
-	// 				const bh = hash2dU32(seed, (rowZ | 0) + lotIdx * 17, cursorX | 0);
-	// 				const spec = this._pickBuildingSpec(bh, tier, true);
-	// 				if (0.88 >= this._settlementNormDist(cursorX, rowZ, s)) {
-	// 					const lotRawY = M.sampleTerrainHeight(cursorX, rowZ, this.worldSeed);
-	// 					if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, rowZ)) {
-	// 						const gy = this.sampleGradedHeight(cursorX, rowZ);
-	// 						buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: rowZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd, height: spec.height });
-	// 					} else if (lotRawY >= -0.55 && 0.85 > lotRawY && (bh % 4) === 0) {
-	// 						buildings.push({ aid: 30, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: rowZ, yaw: byaw, halfW: 4.3, halfD: 5.3, height: 4.05 });
-	// 					}
-	// 				}
-	// 				cursorX += spec.hw * 2.0 + 4.5 + (bh & 3) * 1.2;
-	// 				lotIdx++;
-	// 			}
-	// 		}
-	// 		zCursor += 24.0;
-	// 	}
-
-	// 	streets.push([scx, minZ - 2.0, scx, maxZ + 2.0, 2.6]);
-
-	// 	for (let m = 0; m !== 2; m++) {
-	// 		const mang = m * Math.PI + 0.85;
-	// 		const mx = scx + Math.cos(mang) * 8.5;
-	// 		const mz = scz + Math.sin(mang) * 8.5;
-	// 		if (M.sampleTerrainHeight(mx, mz, this.worldSeed) >= 0.65) {
-	// 			props.push({ aid: 22, shape: 'market_stall', x: mx, y: this.sampleGradedHeight(mx, mz), z: mz, yaw: Math.atan2(-(scx - mx), -(scz - mz)), radius: 1.4, height: 2.4 });
-	// 		}
-	// 	}
-
-	// 	for (let lIdx = 0; lIdx !== 4; lIdx++) {
-	// 		const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
-	// 		const lx = scx + Math.cos(lang) * 7.2;
-	// 		const lz = scz + Math.sin(lang) * 7.2;
-	// 		if (M.sampleTerrainHeight(lx, lz, this.worldSeed) >= 0.65) {
-	// 			props.push({ aid: 21, shape: 'lantern_post', x: lx, y: this.sampleGradedHeight(lx, lz), z: lz, yaw: lang, radius: 0.35, height: 3.1 });
-	// 		}
-	// 	}
-
-	// 	const segWidth = isTown ? 4.3 : 3.0;
-	// 	const wallAid = isTown ? 18 : 19;
-	// 	const wallShape = isTown ? 'stone_wall' : 'wood_fence';
-	// 	const halfLen = isTown ? 2.2 : 1.55;
-	// 	const halfThick = isTown ? 0.32 : 0.16;
-
-	// 	for (let sI = 0; sI !== stamps.length; sI++) {
-	// 		const st = stamps[sI];
-	// 		const poly = [];
-	// 		if (st.isCircle) {
-	// 			const sides = 24;
-	// 			for (let k = 0; k !== sides; k++) {
-	// 				const a = (k / sides) * Math.PI * 2.0;
-	// 				poly.push([st.cx + Math.cos(a) * st.hx, st.cz + Math.sin(a) * st.hz]);
-	// 			}
-	// 		} else {
-	// 			poly.push(
-	// 				[st.cx - st.hx, st.cz - st.hz],
-	// 				[st.cx + st.hx, st.cz - st.hz],
-	// 				[st.cx + st.hx, st.cz + st.hz],
-	// 				[st.cx - st.hx, st.cz + st.hz]
-	// 			);
-	// 		}
-
-	// 		for (let eIdx = 0; eIdx !== poly.length; eIdx++) {
-	// 			const p0 = poly[eIdx];
-	// 			const p1 = poly[(eIdx + 1) % poly.length];
-	// 			const edx = p1[0] - p0[0];
-	// 			const edz = p1[1] - p0[1];
-	// 			const elen = Math.hypot(edx, edz);
-	// 			const steps = Math.max(1, Math.ceil(elen / segWidth));
-	// 			const wyaw = Math.atan2(-edz, edx);
-
-	// 			for (let stepK = 0; stepK !== steps; stepK++) {
-	// 				const u = (stepK + 0.5) / steps;
-	// 				const wx = p0[0] + edx * u;
-	// 				const wz = p0[1] + edz * u;
-
-	// 				let insideOther = false;
-	// 				for (let oI = 0; oI !== stamps.length; oI++) {
-	// 					if (oI !== sI && 0.96 > this._pointNormInStamp(wx, wz, stamps[oI], 0.0)) {
-	// 						insideOther = true;
-	// 						break;
-	// 					}
-	// 				}
-	// 				if (insideOther) continue;
-	// 				if (0.85 > M.sampleTerrainHeight(wx, wz, this.worldSeed)) continue;
-	// 				if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
-
-	// 				if (!isTown) {
-	// 					let onStreet = false;
-	// 					for (let stI = 0; stI !== streets.length; stI++) {
-	// 						const stSeg = streets[stI];
-	// 						const abx = stSeg[2] - stSeg[0];
-	// 						const abz = stSeg[3] - stSeg[1];
-	// 						const lsq = abx * abx + abz * abz;
-	// 						if (lsq > 0.1) {
-	// 							const t = Math.max(0.0, Math.min(1.0, ((wx - stSeg[0]) * abx + (wz - stSeg[1]) * abz) / lsq));
-	// 							if (stSeg[4] + 1.4 >= Math.hypot(wx - (stSeg[0] + abx * t), wz - (stSeg[1] + abz * t))) {
-	// 								onStreet = true;
-	// 								break;
-	// 							}
-	// 						}
-	// 					}
-	// 					if (onStreet) {
-	// 						const whGate = hash2dU32(seed, wx | 0, wz | 0);
-	// 						if ((whGate % 3) === 0) continue;
-	// 					}
-	// 				}
-	// 				walls.push({ aid: wallAid, shape: wallShape, x: wx, y: this.sampleGradedHeight(wx, wz), z: wz, yaw: wyaw, halfW: halfLen, halfD: halfThick });
-	// 			}
-
-	// 			if (isTown && (!st.isCircle || (eIdx % 4) === 0) && M.sampleTerrainHeight(p0[0], p0[1], this.worldSeed) >= 0.85) {
-	// 				let insideOther = false;
-	// 				for (let oI = 0; oI !== stamps.length; oI++) {
-	// 					if (oI !== sI && 0.96 > this._pointNormInStamp(p0[0], p0[1], stamps[oI], 0.0)) {
-	// 						insideOther = true;
-	// 						break;
-	// 					}
-	// 				}
-	// 				if (!insideOther) {
-	// 					props.push({ aid: 17, shape: 'watchtower', x: p0[0], y: this.sampleGradedHeight(p0[0], p0[1]), z: p0[1], yaw: wyaw, radius: 2.15, height: 6.4 });
-	// 				}
-	// 			}
-	// 		}
-	// 	}
-
-	// 	// True Shoreline-Contour Harbor Docks (sporadic piers perpendicular to the actual 0.0m beach contour)
-	// 	if (isPort) {
-	// 		const rayCount = 36;
-	// 		const placedPiers = [];
-	// 		for (let rI = 0; rI !== rayCount; rI++) {
-	// 			const ph = hash2dU32(seed, rI + 701, rI * 43);
-	// 			if ((ph % 100) >= 42) continue;
-	// 			const ang = (rI / rayCount) * Math.PI * 2.0 + (((ph >>> 8) & 0xFF) / 255.0) * 0.08;
-	// 			const cosA = Math.cos(ang);
-	// 			const sinA = Math.sin(ang);
-	// 			let prevR = 12.0;
-	// 			let prevY = M.sampleTerrainHeight(scx + cosA * prevR, scz + sinA * prevR, this.worldSeed);
-	// 			for (let curR = 16.0; rad * 1.25 >= curR; curR += 4.0) {
-	// 				const sx = scx + cosA * curR;
-	// 				const sz = scz + sinA * curR;
-	// 				const curY = M.sampleTerrainHeight(sx, sz, this.worldSeed);
-	// 				if (prevY >= 0.35 && 0.15 >= curY) {
-	// 					const gx = M.sampleTerrainHeight(sx + 3.0, sz, this.worldSeed) - M.sampleTerrainHeight(sx - 3.0, sz, this.worldSeed);
-	// 					const gz = M.sampleTerrainHeight(sx, sz + 3.0, this.worldSeed) - M.sampleTerrainHeight(sx, sz - 3.0, this.worldSeed);
-	// 					const glen = Math.hypot(gx, gz);
-	// 					const nx = glen > 0.001 ? -gx / glen : cosA;
-	// 					const nz = glen > 0.001 ? -gz / glen : sinA;
-
-	// 					let tooClose = false;
-	// 					for (let pI = 0; pI !== placedPiers.length; pI++) {
-	// 						if (14.0 > Math.hypot(sx - placedPiers[pI][0], sz - placedPiers[pI][1])) {
-	// 							tooClose = true;
-	// 							break;
-	// 						}
-	// 					}
-	// 					if (!tooClose) {
-	// 						placedPiers.push([sx, sz]);
-	// 						const outYaw = Math.atan2(-nx, -nz);
-	// 						const sinO = Math.sin(outYaw);
-	// 						const cosO = Math.cos(outYaw);
-	// 						const pierX = sx - sinO * 4.2;
-	// 						const pierZ = sz - cosO * 4.2;
-	// 						buildings.push({ aid: 29, shape: 'wooden_pier', x: pierX, y: 0.0, z: pierZ, yaw: outYaw, halfW: 1.8, halfD: 6.0, height: 0.96 });
-	// 						if ((ph & 1) === 0) {
-	// 							const cxBank = sx + sinO * 2.8 + cosO * 2.2;
-	// 							const czBank = sz + cosO * 2.8 - sinO * 2.2;
-	// 							if (M.sampleTerrainHeight(cxBank, czBank, this.worldSeed) >= 0.15) {
-	// 								props.push({ aid: 31, shape: 'cargo_stack', x: cxBank, y: Math.max(0.05, this.sampleGradedHeight(cxBank, czBank)), z: czBank, yaw: outYaw, radius: 1.1, height: 0.95 });
-	// 							}
-	// 						}
-	// 						if (((ph >>> 2) & 1) === 0) {
-	// 							const bx = pierX + cosO * 3.2 - sinO * 1.5;
-	// 							const bz = pierZ - sinO * 3.2 - cosO * 1.5;
-	// 							if (-0.2 > M.sampleTerrainHeight(bx, bz, this.worldSeed)) {
-	// 								props.push({ aid: 32, shape: 'moored_boat', x: bx, y: 0.0, z: bz, yaw: outYaw, radius: 2.2, height: 0.65 });
-	// 							}
-	// 						}
-	// 					}
-	// 					break;
-	// 				}
-	// 				prevR = curR;
-	// 				prevY = curY;
-	// 			}
-	// 		}
-	// 	}
-
-	// 	s.layout = { streets, buildings, walls, props };
-	// 	return s.layout;
-	// }
 
 	_generateStreetName(seed, rowIdx) {
 		const prefixes = [
@@ -1344,28 +906,95 @@ export class WorldClient {
 
 	_pickBuildingSpec(bh, tier, allowLarge, civicCounts, maxSmithies) {
 		const roll = bh % 20;
+		const wScale = 0.90 + ((bh >>> 5) & 7) * 0.04;
+		const dScale = 0.90 + ((bh >>> 8) & 7) * 0.035;
+
 		if (tier >= 2 && allowLarge && roll === 0 && (civicCounts.chapel || 0) < 1) {
 			civicCounts.chapel = (civicCounts.chapel || 0) + 1;
-			return { aid: 3200, shape: 'chapel', hw: 8.0, hd: 12.0, height: 5.40 };
+			return { aid: 3200, shape: 'chapel', hw: 8.0, hd: 12.0, height: 5.40, plan: 'rect', wing: null, wScale: 1.0, dScale: 1.0 };
 		}
 		if (tier >= 1 && allowLarge && (roll === 1 || roll === 2)) {
-			return { aid: 3100, shape: 'manor', hw: 10.0, hd: 7.5, height: 6.20 };
+			const hw = Math.round(10.0 * wScale * 100) / 100;
+			const hd = Math.round(7.5 * dScale * 100) / 100;
+			const planRoll = (bh >>> 11) % 3;
+			let wing = null;
+			if (planRoll === 1) {
+				const side = ((bh >>> 13) & 1) === 0 ? -1.0 : 1.0;
+				wing = { cx: side * (hw - 4.4), cz: hd + 5.0, hw: 4.4, hd: 5.2, height: 6.20 };
+			} else if (planRoll === 2) {
+				wing = { cx: 0.0, cz: hd + 4.8, hw: 4.8, hd: 5.0, height: 6.20 };
+			}
+			return { aid: 3100, shape: 'manor', hw, hd, height: 6.20, plan: planRoll === 1 ? 'l_shape' : (planRoll === 2 ? 't_shape' : 'rect'), wing, wScale, dScale };
 		}
 		if ((roll === 3 || roll === 4) && (civicCounts.smithy || 0) < maxSmithies) {
 			civicCounts.smithy = (civicCounts.smithy || 0) + 1;
-			return { aid: 3150, shape: 'smithy', hw: 7.0, hd: 5.0, height: 3.30 };
+			return { aid: 3150, shape: 'smithy', hw: 7.0, hd: 5.0, height: 3.30, plan: 'rect', wing: null, wScale: 1.0, dScale: 1.0 };
 		}
 		if (roll >= 5 && 8 >= roll) {
-			return { aid: 3050, shape: 'longhouse', hw: 8.0, hd: 5.0, height: 3.40 };
+			const hw = Math.round(8.0 * wScale * 100) / 100;
+			const hd = Math.round(5.0 * dScale * 100) / 100;
+			const planRoll = (bh >>> 11) % 3;
+			let wing = null;
+			if (planRoll === 1) {
+				const side = ((bh >>> 13) & 1) === 0 ? -1.0 : 1.0;
+				wing = { cx: side * (hw - 3.6), cz: hd + 4.0, hw: 3.6, hd: 4.2, height: 3.40 };
+			} else if (planRoll === 2) {
+				wing = { cx: 0.0, cz: hd + 3.8, hw: 3.8, hd: 4.0, height: 3.40 };
+			}
+			return { aid: 3050, shape: 'longhouse', hw, hd, height: 3.40, plan: planRoll === 1 ? 'l_shape' : (planRoll === 2 ? 't_shape' : 'rect'), wing, wScale, dScale };
 		}
-		return { aid: 3000, shape: 'cottage', hw: 5.5, hd: 4.5, height: 3.10 };
+
+		const hw = Math.round(5.5 * wScale * 100) / 100;
+		const hd = Math.round(4.5 * dScale * 100) / 100;
+		const planRoll = (bh >>> 11) % 3;
+		let wing = null;
+		if (planRoll === 1) {
+			const side = ((bh >>> 13) & 1) === 0 ? -1.0 : 1.0;
+			wing = { cx: side * (hw - 3.0), cz: hd + 3.4, hw: 3.0, hd: 3.6, height: 3.10 };
+		}
+		return { aid: 3000, shape: 'cottage', hw, hd, height: 3.10, plan: planRoll === 1 ? 'l_shape' : 'rect', wing, wScale, dScale };
 	}
+
+	_attachBuildingWingMesh(holder, b) {
+		const w = b.wing;
+		if (!w) return;
+		const wallTint = (b.bh & 1) === 0 ? 0xcfc2a9 : 0xc2b091;
+		const roofTint = b.shape === 'manor' ? 0x5c2f28 : (b.shape === 'longhouse' ? 0x3f474f : 0x4d3627);
+		const plinthMat = new THREE.MeshStandardMaterial({ color: 0x59554f, roughness: 0.90 });
+		const wallMat = new THREE.MeshStandardMaterial({ color: wallTint, roughness: 0.88 });
+		const roofMat = new THREE.MeshStandardMaterial({ color: roofTint, roughness: 0.84 });
+
+		const wg = new THREE.Group();
+		wg.position.set(w.cx, 0, w.cz);
+
+		const plinth = new THREE.Mesh(new THREE.BoxGeometry(w.hw * 2.0 + 0.2, 2.70, w.hd * 2.0 + 0.2), plinthMat);
+		plinth.position.y = -1.05;
+		wg.add(plinth);
+
+		const wallH = b.shape === 'manor' ? 6.10 : 3.00;
+		const body = new THREE.Mesh(new THREE.BoxGeometry(w.hw * 2.0, wallH, w.hd * 2.0), wallMat);
+		body.position.y = wallH * 0.5 + 0.28;
+		body.castShadow = true;
+		body.receiveShadow = true;
+		wg.add(body);
+
+		const roofH = b.shape === 'manor' ? 2.40 : 1.75;
+		const roofGeo = this.preloader._makeGablePrism(w.hw * 2.0 + 0.6, roofH, w.hd * 2.0 + 0.5);
+		const roof = new THREE.Mesh(roofGeo, roofMat);
+		roof.position.y = wallH + 0.24;
+		roof.castShadow = true;
+		wg.add(roof);
+
+		holder.add(wg);
+	}
+
 
 	getSettlementLayout(s) {
 		if (s.layout) return s.layout;
 
 		const { cx: scx, cz: scz, baseY, radius: rad, seed, isTown } = s;
 		const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
+		s.name = this._generateSettlementName(seed);
 		const stamps = this._getSettlementStamps(s);
 
 		const streets = [];
@@ -1401,7 +1030,8 @@ export class WorldClient {
 		const overlapsExisting = (nx, nz, nhw, nhd) => {
 			for (let i = 0; i !== buildings.length; i++) {
 				const eb = buildings[i];
-				if ((nhw + eb.halfW + 1.75) > Math.abs(nx - eb.x) && (nhd + eb.halfD + 1.75) > Math.abs(nz - eb.z)) {
+				const ebHd = eb.halfD + (eb.wing ? eb.wing.hd : 0.0);
+				if ((nhw + eb.halfW + 1.85) > Math.abs(nx - eb.x) && (nhd + ebHd + 1.85) > Math.abs(nz - eb.z)) {
 					return true;
 				}
 			}
@@ -1409,10 +1039,9 @@ export class WorldClient {
 		};
 
 
-
 		const civicCounts = {};
 		const maxSmithies = Math.max(1, Math.floor(rad / 55.0));
-		const avenueStep = 38.0;
+		const avenueStep = 44.0;
 		let zCursor = scz - Math.floor((scz - minZ) / avenueStep) * avenueStep;
 		let rowIdx = 0;
 		let lotGlobal = 0;
@@ -1428,7 +1057,6 @@ export class WorldClient {
 					if (xScan - segStart >= 18.0) {
 						streets.push([segStart, zCursor, xScan, zCursor, 2.5]);
 						const signX = Math.min(xScan - 2.0, Math.max(segStart + 2.0, scx + 3.2));
-
 						const signY = this.sampleGradedHeight(signX, zCursor + 2.6);
 						props.push({ aid: 3690, shape: 'street_signpost', x: signX, y: signY, z: zCursor + 2.6, yaw: 0.0, radius: 0.25, height: 2.45 });
 						signposts.push({ name: streetName, x: signX, y: signY, z: zCursor + 2.6 });
@@ -1438,7 +1066,7 @@ export class WorldClient {
 			}
 
 			for (const side of [-1.0, 1.0]) {
-				const baseRowZ = zCursor + side * 14.8;
+				const baseRowZ = zCursor + side * 16.5;
 				const baseYaw = side > 0.0 ? 0.0 : Math.PI;
 				let cursorX = minX + 12.0;
 				let houseNum = (rowIdx + 1) * 100 + (side > 0.0 ? 2 : 1);
@@ -1448,25 +1076,34 @@ export class WorldClient {
 						continue;
 					}
 					const bh = hash2dU32(seed, (baseRowZ | 0) + lotGlobal * 17, cursorX | 0);
-					const zJitter = (((bh >>> 9) & 15) / 15.0) * 4.2 - 1.6;
-					const yawJitter = ((((bh >>> 13) & 15) / 15.0) - 0.5) * 0.26;
+					const zJitter = (((bh >>> 9) & 15) / 15.0) * 3.8 - 1.4;
+					const yawJitter = ((((bh >>> 13) & 15) / 15.0) - 0.5) * 0.24;
 					const lotZ = baseRowZ + side * zJitter;
 					const byaw = baseYaw + yawJitter;
 					const spec = this._pickBuildingSpec(bh, tier, true, civicCounts, maxSmithies);
-					if (0.88 >= this._settlementNormDist(cursorX, lotZ, s) && !overlapsExisting(cursorX, lotZ, spec.hw + 0.5, spec.hd + 0.5)) {
+					const totHd = spec.hd + (spec.wing ? spec.wing.hd : 0.0);
+					if (0.88 >= this._settlementNormDist(cursorX, lotZ, s) && !overlapsExisting(cursorX, lotZ, spec.hw + 0.5, totHd + 0.5)) {
 						const lotRawY = M.sampleTerrainHeight(cursorX, lotZ, this.worldSeed);
 						if (lotRawY >= 0.90 && 0.15 >= this.sampleRoadFactor(cursorX, lotZ)) {
 							const gy = this.sampleGradedHeight(cursorX, lotZ);
 							const address = `${houseNum} ${streetName}`;
-							buildings.push({ aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: lotZ, yaw: byaw, halfW: spec.hw, halfD: spec.hd, height: spec.height, address, street: streetName });
+							buildings.push({
+								aid: spec.aid, shape: spec.shape, x: cursorX, y: gy, z: lotZ, yaw: byaw,
+								halfW: spec.hw, halfD: spec.hd, height: spec.height, address, street: streetName,
+								plan: spec.plan, wing: spec.wing, wScale: spec.wScale, dScale: spec.dScale, bh
+							});
 							houseNum += 2;
 						} else if (lotRawY >= -0.55 && 0.85 > lotRawY && (bh % 4) === 0 && !overlapsExisting(cursorX, lotZ, 7.4, 9.4)) {
 							const address = `${houseNum} Harbor Row`;
-							buildings.push({ aid: 3350, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: lotZ, yaw: byaw, halfW: 7.0, halfD: 9.0, height: 4.30, address, street: 'Harbor Row' });
+							buildings.push({
+								aid: 3350, shape: 'harbor_warehouse', x: cursorX, y: 0.0, z: lotZ, yaw: byaw,
+								halfW: 7.0, halfD: 9.0, height: 4.30, address, street: 'Harbor Row',
+								plan: 'rect', wing: null, wScale: 1.0, dScale: 1.0, bh
+							});
 							houseNum += 2;
 						}
 					}
-					cursorX += spec.hw * 2.0 + 1.4 + ((bh >>> 4) & 7) * 0.85;
+					cursorX += spec.hw * 2.0 + 1.5 + ((bh >>> 4) & 7) * 0.85;
 					lotGlobal++;
 				}
 			}
@@ -1474,6 +1111,7 @@ export class WorldClient {
 			zCursor += avenueStep;
 			rowIdx++;
 		}
+
 
 		streets.push([scx, minZ - 2.0, scx, maxZ + 2.0, 2.8]);
 
@@ -1543,7 +1181,29 @@ export class WorldClient {
 					}
 					if (insideOther) continue;
 					if (0.85 > M.sampleTerrainHeight(wx, wz, this.worldSeed)) continue;
-					if (this.sampleRoadFactor(wx, wz) > 0.22) continue;
+
+					const rf = this.sampleRoadFactor(wx, wz);
+					if (rf > 0.22) {
+						const swx = wx + Math.cos(wyaw) * 5.2;
+						const swz = wz - Math.sin(wyaw) * 5.2;
+						if (M.sampleTerrainHeight(swx, swz, this.worldSeed) >= 0.75) {
+							let tooClose = false;
+							for (let spI = 0; spI !== signposts.length; spI++) {
+								if (24.0 > Math.hypot(swx - signposts[spI].x, swz - signposts[spI].z)) {
+									tooClose = true;
+									break;
+								}
+							}
+							if (!tooClose) {
+								const swy = this.sampleGradedHeight(swx, swz);
+								const kindLabel = tier >= 3 ? 'City' : (isTown ? 'Town' : 'Village');
+								const label = `Welcome to ${s.name} (${kindLabel})`;
+								props.push({ aid: 3690, shape: 'street_signpost', x: swx, y: swy, z: swz, yaw: wyaw + Math.PI * 0.5, radius: 0.25, height: 2.45 });
+								signposts.push({ name: label, kind: 'town', x: swx, y: swy, z: swz });
+							}
+						}
+						continue;
+					}
 
 					if (!isTown) {
 						let onStreet = false;
@@ -1595,6 +1255,7 @@ export class WorldClient {
 					const sx = scx + outX * curR;
 					const sz = scz + outZ * curR;
 					const hVal = M.sampleTerrainHeight(sx, sz, this.worldSeed);
+
 					if (0.25 >= hVal && hVal >= -0.35) {
 						const pierX = sx + outX * 5.2;
 						const pierZ = sz + outZ * 5.2;
@@ -1615,8 +1276,6 @@ export class WorldClient {
 									props.push({ aid: 3680, shape: 'moored_boat', x: bxBoat, y: 0.0, z: bzBoat, yaw: outYaw, radius: 2.2, height: 0.65 });
 								}
 							}
-							pierCount++;
-
 							pierCount++;
 							break;
 						}
@@ -1646,21 +1305,74 @@ export class WorldClient {
 
 				for (let i = 0; i !== layout.props.length; i++) {
 					const p = layout.props[i];
-					if (!p.radius) continue;
 					const pyBase = p.y !== undefined ? p.y : s.baseY;
-					const topY = pyBase + (p.height || 2.8);
 					const dx = x - p.x;
 					const dz = z - p.z;
-					const minD = r + p.radius;
-					if (Math.abs(dx) >= minD || Math.abs(dz) >= minD) continue;
 					const d = Math.hypot(dx, dz);
-					if (minD > d) {
-						if (y >= topY - 0.38) {
-							if (topY > floorY) floorY = topY;
-						} else if (d > 0.0001) {
-							x = p.x + (dx / d) * minD;
-							z = p.z + (dz / d) * minD;
+
+					if (p.shape === 'watchtower') {
+						const coneBaseY = pyBase + 6.4;
+						const coneTopY = pyBase + 8.9;
+						const maxR = 2.45;
+						if (d > maxR + r) continue;
+						if (y >= coneBaseY - 0.35) {
+							const coneY = coneBaseY + Math.max(0.0, 1.0 - d / maxR) * (coneTopY - coneBaseY);
+							if (y >= coneY - 0.35) {
+								if (coneY > floorY) floorY = coneY;
+							} else if (d > 0.0001) {
+								const curConeR = maxR * Math.max(0.05, 1.0 - (y - coneBaseY) / (coneTopY - coneBaseY));
+								if (curConeR + r > d) {
+									x = p.x + (dx / d) * (curConeR + r);
+									z = p.z + (dz / d) * (curConeR + r);
+								}
+							}
+						} else {
+							const minD = 2.15 + r;
+							if (minD > d && d > 0.0001) {
+								x = p.x + (dx / d) * minD;
+								z = p.z + (dz / d) * minD;
+							}
 						}
+						continue;
+					}
+
+					if (p.shape === 'well') {
+						const rimTopY = pyBase + 1.05;
+						const roofBotY = pyBase + 2.10;
+						const roofPeakY = pyBase + 2.85;
+						const roofR = 1.55;
+						if (d > roofR + r) continue;
+						// Canopy roof (2.10m..2.85m)
+						if (y >= roofBotY - 0.35) {
+							const roofY = roofBotY + Math.max(0.0, 1.0 - d / roofR) * (roofPeakY - roofBotY);
+							if (y >= roofY - 0.35) {
+								if (roofY > floorY) floorY = roofY;
+							} else if (d > 0.0001) {
+								x = p.x + (dx / d) * (roofR + r);
+								z = p.z + (dz / d) * (roofR + r);
+							}
+						} else {
+							// Stone well rim (0..1.05m)
+							const minD = 1.25 + r;
+							if (y >= rimTopY - 0.32) {
+								if (minD >= d && rimTopY > floorY) floorY = rimTopY;
+							} else if (minD > d && d > 0.0001) {
+								x = p.x + (dx / d) * minD;
+								z = p.z + (dz / d) * minD;
+							}
+						}
+						continue;
+					}
+
+					const pr = p.radius || 0.8;
+					const minD = pr + r;
+					if (d >= minD) continue;
+					const topY = pyBase + (p.height || 1.2);
+					if (y >= topY - 0.32) {
+						if (topY > floorY) floorY = topY;
+					} else if (d > 0.0001) {
+						x = p.x + (dx / d) * minD;
+						z = p.z + (dz / d) * minD;
 					}
 				}
 
@@ -1668,30 +1380,52 @@ export class WorldClient {
 					const b = layout.buildings[i];
 					const hw = b.halfW;
 					const hd = b.halfD;
-					if (Math.abs(x - b.x) > hw + 2.5 || Math.abs(z - b.z) > hd + 2.5) continue;
+					const maxSpan = Math.max(hw, hd + (b.wing ? b.wing.hd * 2.0 : 0.0));
+					if (Math.abs(x - b.x) > maxSpan + 2.5 || Math.abs(z - b.z) > maxSpan + 2.5) continue;
 					const cosY = Math.cos(b.yaw);
 					const sinY = Math.sin(b.yaw);
 					const relX = x - b.x;
 					const relZ = z - b.z;
 					let lx = relX * cosY - relZ * sinY;
 					let lz = relX * sinY + relZ * cosY;
-
 					const byBase = b.y !== undefined ? b.y : s.baseY;
+
+					// 1. Main Building Hall
 					const [botY, topY] = this._evalBuildingRoofY(b.shape, byBase, lx, lz, hw, hd);
-
-					if (botY > y + 1.45) continue;
-
-					if (y >= topY - 0.55) {
-						if (hw + r * 0.65 >= Math.abs(lx) && hd + r * 0.65 >= Math.abs(lz) && topY > floorY) {
-							floorY = topY;
+					if (y + 1.45 >= botY) {
+						if (y >= topY - 0.35) {
+							if (hw + r * 0.65 >= Math.abs(lx) && hd + r * 0.65 >= Math.abs(lz) && topY > floorY) {
+								floorY = topY;
+							}
+						} else {
+							[lx, lz] = this._pushCircleFromAabb(lx, lz, r + 0.14, -hw, hw, -hd, hd);
 						}
-					} else {
-						[lx, lz] = this._pushCircleFromAabb(lx, lz, r + 0.14, -hw, hw, -hd, hd);
-						x = b.x + (lx * cosY + lz * sinY);
-						z = b.z + (-lx * sinY + lz * cosY);
 					}
 
+					// 2. Perpendicular L-Shape or T-Shape Wing (if present)
+					if (b.wing) {
+						const w = b.wing;
+						const wMinX = w.cx - w.hw;
+						const wMaxX = w.cx + w.hw;
+						const wMinZ = w.cz - w.hd;
+						const wMaxZ = w.cz + w.hd;
+						const wt = Math.max(0.0, 1.0 - Math.abs(lx - w.cx) / Math.max(0.1, w.hw + 0.3));
+						const wRoofH = b.shape === 'manor' ? 2.40 : 1.75;
+						const wTopY = byBase + (b.shape === 'manor' ? 6.34 : 3.24) + wRoofH * wt;
+
+						if (y >= wTopY - 0.35) {
+							if (lx >= wMinX - r * 0.65 && wMaxX + r * 0.65 >= lx && lz >= wMinZ - r * 0.65 && wMaxZ + r * 0.65 >= lz && wTopY > floorY) {
+								floorY = wTopY;
+							}
+						} else {
+							[lx, lz] = this._pushCircleFromAabb(lx, lz, r + 0.14, wMinX, wMaxX, wMinZ, wMaxZ);
+						}
+					}
+
+					x = b.x + (lx * cosY + lz * sinY);
+					z = b.z + (-lx * sinY + lz * cosY);
 				}
+
 
 
 				for (let i = 0; i !== layout.walls.length; i++) {
@@ -1751,7 +1485,7 @@ export class WorldClient {
 			}
 		}
 
-		const addProp = (aid, shapeKey, wx, wy, wz, yaw) => {
+		const addProp = (aid, shapeKey, wx, wy, wz, yaw, bObj = null) => {
 			const curIdx = seedIdx++;
 			if (wx < originX || wx >= x1 || wz < originZ || wz >= z1) return;
 
@@ -1764,14 +1498,20 @@ export class WorldClient {
 			if (hiddenSet && hiddenSet.has(curIdx)) holder.visible = false;
 
 			const m = new THREE.Mesh(geo, mat);
+			if (bObj && (bObj.wScale || bObj.dScale)) {
+				m.scale.set(bObj.wScale || 1.0, 1.0, bObj.dScale || 1.0);
+			}
 			m.castShadow = true;
 			m.receiveShadow = true;
 			holder.add(m);
 
+			if (bObj && bObj.wing) {
+				this._attachBuildingWingMesh(holder, bObj);
+			}
+
 			seedGroup.add(holder);
 			seedMeshes.set(curIdx, holder);
 		};
-
 
 		for (let rx = rxMin; rx <= rxMax; rx++) {
 			for (let rz = rzMin; rz <= rzMax; rz++) {
@@ -1783,7 +1523,7 @@ export class WorldClient {
 					addProp(p.aid, p.shape, p.x, p.y, p.z, p.yaw);
 				}
 				for (const b of layout.buildings) {
-					addProp(b.aid, b.shape, b.x, b.y, b.z, b.yaw);
+					addProp(b.aid, b.shape, b.x, b.y, b.z, b.yaw, b);
 				}
 				for (const w of layout.walls) {
 					addProp(w.aid, w.shape, w.x, w.y, w.z, w.yaw);
@@ -1797,133 +1537,6 @@ export class WorldClient {
 		return { seedGroup, seedMeshes };
 	}
 
-					
-
-	// _buildChunkSettlementProps(cx, cz, originX, originZ, lx, lz, key) {
-	// 	const cs = CONFIG.CHUNK_SIZE;
-	// 	const x1 = originX + cs;
-	// 	const z1 = originZ + cs;
-	// 	const hiddenSet = this.hiddenSeedObjects.get(key);
-
-	// 	const rxMin = Math.floor((originX - 140.0) / REGION_SIZE);
-	// 	const rxMax = Math.floor((x1 + 140.0) / REGION_SIZE);
-	// 	const rzMin = Math.floor((originZ - 140.0) / REGION_SIZE);
-	// 	const rzMax = Math.floor((z1 + 140.0) / REGION_SIZE);
-
-	// 	const seedGroup = new THREE.Group();
-	// 	seedGroup.position.set(lx, -this.floatingOrigin[1], lz);
-	// 	const seedMeshes = new Map();
-	// 	let seedIdx = 0;
-
-	// 	const addProp = (aid, shapeKey, wx, wy, wz, yaw, withDoor = false) => {
-	// 		const curIdx = seedIdx++;
-	// 		if (wx < originX || wx >= x1 || wz < originZ || wz >= z1) return;
-
-	// 		const geo = this.preloader.geometries.get(`geom_${shapeKey}`) || this.preloader.geometries.get('geom_limb_box');
-	// 		const mat = this.preloader.getArchetypeMaterial(aid);
-	// 		const holder = new THREE.Group();
-	// 		holder.position.set(wx - originX, wy, wz - originZ);
-	// 		holder.rotation.y = yaw;
-	// 		if (hiddenSet && hiddenSet.has(curIdx)) holder.visible = false;
-
-	// 		const m = new THREE.Mesh(geo, mat);
-	// 		m.castShadow = true;
-	// 		m.receiveShadow = true;
-	// 		holder.add(m);
-
-	// 		if (withDoor) {
-	// 			const doorGeo = this.preloader.geometries.get('geom_door_panel');
-	// 			const doorMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.85 });
-	// 			const doorMesh = new THREE.Mesh(doorGeo, doorMat);
-	// 			doorMesh.position.set(-0.52, 0.15, -2.52);
-	// 			doorMesh.scale.set(1.04, 2.05, 0.10);
-	// 			holder.add(doorMesh);
-	// 		}
-
-	// 		seedGroup.add(holder);
-	// 		seedMeshes.set(curIdx, holder);
-	// 	};
-
-	// 	for (let rx = rxMin; rx <= rxMax; rx++) {
-	// 		for (let rz = rzMin; rz <= rzMax; rz++) {
-	// 			const s = this.getSettlementAtRegion(rx, rz);
-	// 			if (!s) continue;
-	// 			const { cx: scx, cz: scz, baseY, radius: rad, isTown } = s;
-	// 			const tier = s.tier !== undefined ? s.tier : (isTown ? 1 : 0);
-
-	// 			addProp(20, 'well', scx, baseY, scz, 0.0);
-
-	// 			const ringSpecs = tier === 0
-	// 				? [[18.0, 5]]
-	// 				: (tier === 1 ? [[20.0, 6], [45.0, 10]] : [[22.0, 6], [50.0, 12], [82.0, 16]]);
-
-	// 			for (let rIdx = 0; rIdx !== ringSpecs.length; rIdx++) {
-	// 				const ringR = ringSpecs[rIdx][0];
-	// 				const houseCount = ringSpecs[rIdx][1];
-	// 				for (let i = 0; i !== houseCount; i++) {
-	// 					const ang = (i / houseCount) * Math.PI * 2.0 + 0.35 + rIdx * 0.42;
-	// 					const hx = scx + Math.cos(ang) * ringR;
-	// 					const hz = scz + Math.sin(ang) * ringR;
-	// 					if (this.sampleRoadFactor(hx, hz) > 0.25) continue;
-	// 					const hyaw = Math.atan2(-(scx - hx), -(scz - hz));
-	// 					addProp(16, 'cottage', hx, baseY, hz, hyaw, true);
-
-	// 					const sinH = Math.sin(hyaw);
-	// 					const cosH = Math.cos(hyaw);
-	// 					addProp(23, 'bed', hx + cosH * 1.7 + sinH * 1.1, baseY + 0.15, hz - sinH * 1.7 + cosH * 1.1, hyaw);
-	// 					addProp(24, 'table', hx - cosH * 1.5 + sinH * 0.9, baseY + 0.15, hz + sinH * 1.5 + cosH * 0.9, hyaw);
-
-	// 					// Advance seedIdx for the matching citizen slot so indices stay aligned with server
-	// 					seedIdx++;
-	// 				}
-	// 			}
-
-	// 			for (let m = 0; m !== 2; m++) {
-	// 				const mang = m * Math.PI + 0.85;
-	// 				const mx = scx + Math.cos(mang) * 8.2;
-	// 				const mz = scz + Math.sin(mang) * 8.2;
-	// 				const myaw = Math.atan2(-(scx - mx), -(scz - mz));
-	// 				addProp(22, 'market_stall', mx, baseY, mz, myaw);
-	// 			}
-
-	// 			for (let lIdx = 0; lIdx !== 4; lIdx++) {
-	// 				const lang = (lIdx / 4.0) * Math.PI * 2.0 + 0.2;
-	// 				const px = scx + Math.cos(lang) * 7.2;
-	// 				const pz = scz + Math.sin(lang) * 7.2;
-	// 				addProp(21, 'lantern_post', px, baseY, pz, lang);
-	// 			}
-
-	// 			const perimR = rad - 2.0;
-	// 			const segWidth = isTown ? 4.3 : 3.0;
-	// 			const segCount = Math.max(16, Math.ceil((2.0 * Math.PI * perimR) / segWidth));
-	// 			const wallAid = isTown ? 18 : 19;
-	// 			const wallShape = isTown ? 'stone_wall' : 'wood_fence';
-	// 			for (let pIdx = 0; pIdx !== segCount; pIdx++) {
-	// 				const pang = (pIdx / segCount) * Math.PI * 2.0;
-	// 				const wx = scx + Math.cos(pang) * perimR;
-	// 				const wz = scz + Math.sin(pang) * perimR;
-	// 				if (this.sampleRoadFactor(wx, wz) > 0.25) continue;
-	// 				const wyaw = Math.atan2(-(scx - wx), -(scz - wz));
-	// 				addProp(wallAid, wallShape, wx, baseY, wz, wyaw);
-	// 			}
-
-	// 			if (isTown) {
-	// 				const towerCount = tier === 2 ? 8 : 4;
-	// 				for (let tIdx = 0; tIdx !== towerCount; tIdx++) {
-	// 					const tang = (tIdx / towerCount) * Math.PI * 2.0 + 0.785;
-	// 					const tx = scx + Math.cos(tang) * (perimR + 0.8);
-	// 					const tz = scz + Math.sin(tang) * (perimR + 0.8);
-	// 					addProp(17, 'watchtower', tx, baseY, tz, tang);
-	// 				}
-	// 			}
-	// 		}
-	// 	}
-
-	// 	if (seedGroup.children.length > 0) {
-	// 		this.worldRoot.add(seedGroup);
-	// 	}
-	// 	return { seedGroup, seedMeshes };
-	// }
 
 
 	_buildChunkScatter(cx, cz, originX, originZ, lx, lz, key) {
@@ -2048,20 +1661,346 @@ export class WorldClient {
 		}
 	}
 
+	// enterBuildingInterior(rx, rz, bIdx, b, useOffset = true) {
+	// 	this.clearActiveInterior();
+	// 	if (!useOffset) {
+	// 		this._setExteriorBuildingVisible(b, false);
+	// 	}
+	// 	const iw = Math.max(2.4, b.halfW - 0.18);
+	// 	const id = Math.max(2.4, b.halfD - 0.18);
+	// 	const ih = Math.max(2.6, (b.height || 3.2) - 0.12);
+	// 	const anchorX = useOffset ? ((rx * 64 + bIdx) * 256.0) : b.x;
+	// 	const anchorY = useOffset ? 2000.0 : (b.y + 0.14);
+	// 	const anchorZ = useOffset ? ((rz * 64) * 256.0) : b.z;
+	// 	const roomYaw = useOffset ? 0.0 : b.yaw;
+	// 	const shape = b.shape || 'cottage';
+	// 	const isManor = shape === 'manor';
+
+	// 	const partitionWalls = [];
+	// 	const upperFloors = [];
+	// 	const stairs = [];
+
+	// 	this.activeInterior = {
+	// 		rx, rz, bIdx, b, shape, isManor, useOffset,
+	// 		anchorX, anchorY, anchorZ, roomYaw, iw, id, ih,
+	// 		partitionWalls, upperFloors, stairs
+	// 	};
+
+	// 	const group = new THREE.Group();
+	// 	group.name = 'ActiveInteriorRoom';
+	// 	group.position.set(anchorX - this.floatingOrigin[0], anchorY - this.floatingOrigin[1], anchorZ - this.floatingOrigin[2]);
+	// 	group.rotation.y = roomYaw;
+
+	// 	const floorMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.85 });
+	// 	const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9bca6, roughness: 0.90 });
+	// 	const timberMat = new THREE.MeshStandardMaterial({ color: 0x573c26, roughness: 0.82 });
+	// 	const trimMat = new THREE.MeshStandardMaterial({ color: 0x4a3321, roughness: 0.80 });
+
+	// 	// Outer Shell Floor, Ceiling & 4 Perimeter Walls
+	// 	const floor = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, 0.16, id * 2.0), floorMat);
+	// 	floor.position.y = -0.08;
+	// 	floor.receiveShadow = true;
+	// 	group.add(floor);
+
+	// 	const ceil = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.05, 0.16, id * 2.05), timberMat);
+	// 	ceil.position.y = ih + 0.08;
+	// 	group.add(ceil);
+
+	// 	const addOuterWall = (w, h, d, lx, ly, lz) => {
+	// 		const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+	// 		m.position.set(lx, ly, lz);
+	// 		m.castShadow = true;
+	// 		m.receiveShadow = true;
+	// 		group.add(m);
+	// 	};
+	// 	addOuterWall(iw * 2.0, ih, 0.14, 0, ih * 0.5, id);
+	// 	addOuterWall(iw * 2.0, ih, 0.14, 0, ih * 0.5, -id);
+	// 	addOuterWall(0.14, ih, id * 2.0, -iw, ih * 0.5, 0);
+	// 	addOuterWall(0.14, ih, id * 2.0, iw, ih * 0.5, 0);
+
+	// 	// Exit Doorframe at -id
+	// 	const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.15, 0.18), trimMat);
+	// 	doorPanel.position.set(0, 1.075, -id + 0.03);
+	// 	group.add(doorPanel);
+
+	// 	// Helper to build a solid partition wall segment (with collision AABB in room-local coords)
+	// 	const addPartitionWall = (x0, z0, x1, z1, yBase = 0.0, wallH = 2.95, thick = 0.16) => {
+	// 		const cx = (x0 + x1) * 0.5;
+	// 		const cz = (z0 + z1) * 0.5;
+	// 		const lenX = Math.abs(x1 - x0);
+	// 		const lenZ = Math.abs(z1 - z0);
+	// 		const w = Math.max(thick, lenX);
+	// 		const d = Math.max(thick, lenZ);
+	// 		const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), timberMat);
+	// 		m.position.set(cx, yBase + wallH * 0.5, cz);
+	// 		m.castShadow = true;
+	// 		m.receiveShadow = true;
+	// 		group.add(m);
+	// 		partitionWalls.push({ minX: cx - w * 0.5, maxX: cx + w * 0.5, minZ: cz - d * 0.5, maxZ: cz + d * 0.5, minY: yBase, maxY: yBase + wallH });
+	// 	};
+
+	// 	// Helper to build a partition wall along Z with an open doorway at doorZ
+	// 	const addWallZWithDoor = (wx, zStart, zEnd, doorZ, doorW = 1.35, yBase = 0.0, wallH = 2.95) => {
+	// 		const d0 = doorZ - doorW * 0.5;
+	// 		const d1 = doorZ + doorW * 0.5;
+	// 		if (d0 > zStart + 0.1) addPartitionWall(wx, zStart, wx, d0, yBase, wallH);
+	// 		if (zEnd > d1 + 0.1) addPartitionWall(wx, d1, wx, zEnd, yBase, wallH);
+	// 		// Door header lintel above 2.15m
+	// 		if (wallH > 2.2) {
+	// 			const lintelH = wallH - 2.15;
+	// 			const lm = new THREE.Mesh(new THREE.BoxGeometry(0.18, lintelH, doorW), trimMat);
+	// 			lm.position.set(wx, yBase + 2.15 + lintelH * 0.5, doorZ);
+	// 			group.add(lm);
+	// 		}
+	// 	};
+
+	// 	// Helper to build a partition wall along X with an open doorway at doorX
+	// 	const addWallXWithDoor = (wz, xStart, xEnd, doorX, doorW = 1.35, yBase = 0.0, wallH = 2.95) => {
+	// 		const d0 = doorX - doorW * 0.5;
+	// 		const d1 = doorX + doorW * 0.5;
+	// 		if (d0 > xStart + 0.1) addPartitionWall(xStart, wz, d0, wz, yBase, wallH);
+	// 		if (xEnd > d1 + 0.1) addPartitionWall(d1, wz, xEnd, wz, yBase, wallH);
+	// 		if (wallH > 2.2) {
+	// 			const lintelH = wallH - 2.15;
+	// 			const lm = new THREE.Mesh(new THREE.BoxGeometry(doorW, lintelH, 0.18), trimMat);
+	// 			lm.position.set(doorX, yBase + 2.15 + lintelH * 0.5, wz);
+	// 			group.add(lm);
+	// 		}
+	// 	};
+
+ 	// const propBounds = {
+ 	// 	bed: [0.62, 1.05, 0.55],
+ 	// 	table: [0.76, 0.50, 0.85],
+ 	// 	hearth_fireplace: [0.80, 0.42, 2.80],
+ 	// 	wooden_chair: [0.26, 0.26, 0.90],
+ 	// 	bookshelf: [0.56, 0.22, 1.85],
+ 	// 	woven_rug: null
+ 	// };
+
+ 	// const placeProp = (geomKey, aidKey, lx, lz, lyaw = 0, ly = 0.0, scale = 1.0) => {
+ 	// 	const geo = this.preloader.geometries.get(geomKey);
+ 	// 	if (!geo) return;
+ 	// 	const aid = this.preloader.schema.keyToId.get(aidKey) || 4500;
+ 	// 	const mat = this.preloader.getArchetypeMaterial(aid);
+ 	// 	const m = new THREE.Mesh(geo, mat);
+ 	// 	m.position.set(lx, ly, lz);
+ 	// 	m.rotation.y = lyaw;
+ 	// 	if (scale !== 1.0) m.scale.setScalar(scale);
+ 	// 	m.castShadow = true;
+ 	// 	m.receiveShadow = true;
+ 	// 	group.add(m);
+
+ 	// 	const shapeTag = geomKey.replace('geom_', '');
+ 	// 	const pb = propBounds[shapeTag];
+ 	// 	if (pb) {
+ 	// 		const cosP = Math.abs(Math.cos(lyaw));
+ 	// 		const sinP = Math.abs(Math.sin(lyaw));
+ 	// 		const hx = (pb[0] * cosP + pb[1] * sinP) * scale;
+ 	// 		const hz = (pb[0] * sinP + pb[1] * cosP) * scale;
+ 	// 		partitionWalls.push({
+ 	// 			minX: lx - hx, maxX: lx + hx,
+ 	// 			minZ: lz - hz, maxZ: lz + hz,
+ 	// 			minY: ly, maxY: ly + pb[2] * scale
+ 	// 		});
+ 	// 	}
+ 	// };
+
+
+	// 	// Primary Hearth / Ambient Light
+	// 	const mainLight = new THREE.PointLight(0xffb469, 2.6, Math.max(iw, id) * 3.2, 1.35);
+	// 	mainLight.position.set(-1.0, 2.4, 0.0);
+	// 	group.add(mainLight);
+
+	// 	if (isManor) {
+	// 		// === 2-STORY MANOR (20m x 15m, Ground y=0, 2nd Floor y=3.05) ===
+	// 		const floor2Y = 3.05;
+
+	// 		// 2nd Floor Deck (covers right wing x: -4.2..iw and back mezzanine z: 2.2..id, leaving open stairwell at x: -8.5..-4.2, z: -2.6..3.6)
+	// 		const addUpperDeck = (x0, z0, x1, z1) => {
+	// 			const w = x1 - x0;
+	// 			const d = z1 - z0;
+	// 			const cx = (x0 + x1) * 0.5;
+	// 			const cz = (z0 + z1) * 0.5;
+	// 			const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), floorMat);
+	// 			deck.position.set(cx, floor2Y - 0.11, cz);
+	// 			deck.receiveShadow = true;
+	// 			group.add(deck);
+	// 			upperFloors.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, topY: floor2Y });
+	// 		};
+	// 		// Main right-side 2nd floor wing + upstairs landing
+	// 		addUpperDeck(-4.4, -id, iw, id);
+	// 		// Back-left upstairs landing connecting top of stairs to right wing
+	// 		addUpperDeck(-iw, 3.2, -4.4, id);
+
+	// 		// Safety railing along open stairwell edge
+	// 		const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 5.8), trimMat);
+	// 		rail.position.set(-4.45, floor2Y + 0.475, 0.3);
+	// 		group.add(rail);
+	// 		partitionWalls.push({ minX: -4.55, maxX: -4.35, minZ: -2.6, maxZ: 3.2, minY: floor2Y, maxY: floor2Y + 1.05 });
+
+	// 		// Working 14-Step Staircase at x = -6.8 (climbs z = -2.4 -> +3.2, y = 0.0 -> 3.05)
+	// 		const stairMinX = -7.75;
+	// 		const stairMaxX = -5.85;
+	// 		const stairZ0 = -2.4;
+	// 		const stairZ1 = 3.2;
+	// 		const stepCount = 14;
+	// 		for (let st = 0; st < stepCount; st++) {
+	// 			const frac0 = st / stepCount;
+	// 			const frac1 = (st + 1) / stepCount;
+	// 			const stepH = frac1 * floor2Y;
+	// 			const stepD = (stairZ1 - stairZ0) / stepCount;
+	// 			const stepZ = stairZ0 + (st + 0.5) * stepD;
+	// 			const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairMaxX - stairMinX, stepH, stepD + 0.03), trimMat);
+	// 			stepMesh.position.set((stairMinX + stairMaxX) * 0.5, stepH * 0.5, stepZ);
+	// 			stepMesh.castShadow = true;
+	// 			stepMesh.receiveShadow = true;
+	// 			group.add(stepMesh);
+	// 		}
+	// 		// Solid left & right staircase side walls (prevents climbing onto side corners)
+	// 		// addPartitionWall(-7.78, -2.4, -7.78, 3.2, 0.0, floor2Y + 0.85, 0.14);
+	// 		// addPartitionWall(-5.82, -2.4, -5.82, 3.2, 0.0, floor2Y + 0.85, 0.14);
+	// 		stairs.push({ minX: stairMinX, maxX: stairMaxX, z0: stairZ0, z1: stairZ1, y0: 0.0, y1: floor2Y });
+
+
+	// 		// Ground Floor Partitions: Kitchen / Study room in back-right
+	// 		addWallZWithDoor(1.8, 0.0, id, 3.6, 1.45, 0.0, 2.95);
+	// 		addWallXWithDoor(0.0, 1.8, iw, 5.6, 1.45, 0.0, 2.95);
+
+	// 		// Ground Floor Furnishings
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', -0.8, -1.2, 0.0, 0.0, 1.45);
+	// 		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI, 0.0);
+	// 		placeProp('geom_table', 'prop_oak_table', -0.8, 1.6, 0.0, 0.0);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', -1.8, 1.6, Math.PI * 0.5, 0.0);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', 0.2, 1.6, -Math.PI * 0.5, 0.0);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -3.5, -Math.PI * 0.5, 0.0);
+	// 		placeProp('geom_table', 'prop_oak_table', 5.5, 3.8, 0.0, 0.0);
+
+	// 		// 2nd Floor Partitions: Upstairs Hallway + 2 Private Bedrooms
+	// 		const upH = ih - floor2Y;
+	// 		addWallZWithDoor(1.2, -id, 0.0, -3.6, 1.4, floor2Y, upH);
+	// 		addWallZWithDoor(1.2, 0.0, id, 3.6, 1.4, floor2Y, upH);
+	// 		addPartitionWall(1.2, 0.0, iw, 0.0, floor2Y, upH);
+
+	// 		// 2nd Floor Lighting & Bedroom Furnishings
+	// 		const upLight = new THREE.PointLight(0xffb469, 2.2, 18.0, 1.4);
+	// 		upLight.position.set(1.0, floor2Y + 2.1, 0.0);
+	// 		group.add(upLight);
+
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 1.1, -id + 1.4, Math.PI, floor2Y);
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', 5.2, -3.6, 0.0, floor2Y);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -1.2, -Math.PI * 0.5, floor2Y);
+
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 1.1, id - 1.4, 0.0, floor2Y);
+	// 		placeProp('geom_bed', 'prop_wooden_bed', 3.4, id - 1.4, 0.0, floor2Y);
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', 5.2, 3.6, 0.0, floor2Y);
+
+	// 	} else if (shape === 'longhouse') {
+	// 		// === LONGHOUSE (16m x 10m): Central Great Hall + Left & Right Sleeping Chambers ===
+	// 		addWallZWithDoor(-3.6, -id, id, -1.2, 1.4, 0.0, ih);
+	// 		addWallZWithDoor(3.6, -id, id, -1.2, 1.4, 0.0, ih);
+
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, 0.2, 0.0, 0.0, 1.3);
+	// 		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI);
+	// 		placeProp('geom_table', 'prop_oak_table', 0.0, 0.2, 0.0);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', -1.0, 0.2, Math.PI * 0.5);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', 1.0, 0.2, -Math.PI * 0.5);
+
+	// 		placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.9, id - 1.3, 0.0);
+	// 		placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.9, -id + 1.3, Math.PI);
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -id + 1.4, -Math.PI * 0.5);
+
+	// 	} else if (shape === 'smithy') {
+	// 		// === SMITHY (14m x 10m): Forge Workshop + Partitioned Living Quarters ===
+	// 		addWallZWithDoor(0.8, -id, id, -1.5, 1.4, 0.0, ih);
+
+	// 		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', -2.8, id - 0.45, Math.PI, 0.0, 1.25);
+	// 		placeProp('geom_table', 'prop_oak_table', -2.6, -0.4, 0.0);
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -id + 1.4, -Math.PI * 0.5);
+
+	// 	} else if (shape === 'chapel') {
+	// 		// === CHAPEL (16m x 24m): Nave, Pews, Sanctuary Altar & Vestry ===
+	// 		addWallZWithDoor(3.2, 4.5, id, 6.8, 1.4, 0.0, ih);
+	// 		addWallXWithDoor(4.5, 3.2, iw, 5.4, 1.4, 0.0, ih);
+
+	// 		placeProp('geom_table', 'prop_oak_table', 0.0, id - 2.4, 0.0, 0.0, 1.3);
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, id - 3.6, 0.0, 0.0, 1.6);
+	// 		for (let row = 0; row < 4; row++) {
+	// 			const pz = -5.5 + row * 2.6;
+	// 			placeProp('geom_wooden_chair', 'prop_wooden_chair', -2.6, pz, 0.0);
+	// 			placeProp('geom_wooden_chair', 'prop_wooden_chair', -4.2, pz, 0.0);
+	// 			placeProp('geom_wooden_chair', 'prop_wooden_chair', 2.6, pz, 0.0);
+	// 			placeProp('geom_wooden_chair', 'prop_wooden_chair', 4.2, pz, 0.0);
+	// 		}
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, 6.2, -Math.PI * 0.5);
+
+	// 	} else if (shape === 'harbor_warehouse') {
+	// 		// === HARBOR WAREHOUSE (14m x 18m): Cargo Floor + Harbormaster Office ===
+	// 		addWallZWithDoor(1.8, 2.0, id, 4.4, 1.4, 0.0, ih);
+	// 		addWallXWithDoor(2.0, 1.8, iw, 4.2, 1.4, 0.0, ih);
+
+	// 		placeProp('geom_table', 'prop_oak_table', 4.4, 5.6, 0.0);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', 4.4, 4.6, 0.0);
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+
+	// 	} else {
+	// 		// === COTTAGE (11m x 9m): Living/Hearth Room + Partitioned Bedroom ===
+	// 		const partX = Math.min(1.4, iw * 0.25);
+	// 		addWallZWithDoor(partX, -id, id, -1.3, 1.35, 0.0, ih);
+
+	// 		placeProp('geom_woven_rug', 'prop_woven_rug', -1.8, -0.4, 0.0);
+	// 		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', -1.8, id - 0.42, Math.PI);
+	// 		placeProp('geom_table', 'prop_oak_table', -1.8, -0.2, 0.0);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', -2.7, -0.2, Math.PI * 0.5);
+	// 		placeProp('geom_wooden_chair', 'prop_wooden_chair', -0.9, -0.2, -Math.PI * 0.5);
+
+	// 		placeProp('geom_bed', 'prop_wooden_bed', iw - 0.85, id - 1.25, 0.0);
+	// 		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -id + 1.2, -Math.PI * 0.5);
+	// 	}
+
+	// 	this._interiorGroup = group;
+	// 	this.scene.add(group);
+	// }
+
+
 	enterBuildingInterior(rx, rz, bIdx, b, useOffset = true) {
 		this.clearActiveInterior();
 		if (!useOffset) {
 			this._setExteriorBuildingVisible(b, false);
 		}
-		const iw = Math.max(1.4, b.halfW - 0.16);
-		const id = Math.max(1.4, b.halfD - 0.16);
-		const ih = Math.max(2.2, (b.height || 3.2) - 0.12);
+		const iw = Math.max(2.4, b.halfW - 0.18);
+		const id = Math.max(2.4, b.halfD - 0.18);
+		const ih = Math.max(2.6, (b.height || 3.2) - 0.12);
 		const anchorX = useOffset ? ((rx * 64 + bIdx) * 256.0) : b.x;
 		const anchorY = useOffset ? 2000.0 : (b.y + 0.14);
 		const anchorZ = useOffset ? ((rz * 64) * 256.0) : b.z;
 		const roomYaw = useOffset ? 0.0 : b.yaw;
+		const shape = b.shape || 'cottage';
+		const isManor = shape === 'manor';
+		const roomSeed = hash2dU32(this.worldSeed, (rx * 131 + bIdx) | 0, (rz * 977 + (b.bh || 0)) | 0);
+		const flipX = ((roomSeed & 1) === 1 && !isManor) ? -1.0 : 1.0;
 
-		this.activeInterior = { rx, rz, bIdx, b, useOffset, anchorX, anchorY, anchorZ, roomYaw, iw, id, ih };
+		let wingBox = null;
+		if (b.wing) {
+			const w = b.wing;
+			const wMinX = w.cx - (w.hw - 0.18);
+			const wMaxX = w.cx + (w.hw - 0.18);
+			const wMinZ = id - 0.08;
+			const wMaxZ = w.cz + (w.hd - 0.18);
+			wingBox = { minX: wMinX, maxX: wMaxX, minZ: wMinZ, maxZ: wMaxZ, cx: w.cx, cz: (wMinZ + wMaxZ) * 0.5, hw: (wMaxX - wMinX) * 0.5, hd: (wMaxZ - wMinZ) * 0.5 };
+		}
+
+		const partitionWalls = [];
+		const upperFloors = [];
+		const stairs = [];
+
+		this.activeInterior = {
+			rx, rz, bIdx, b, shape, isManor, useOffset, wingBox, roomSeed,
+			anchorX, anchorY, anchorZ, roomYaw, iw, id, ih,
+			partitionWalls, upperFloors, stairs
+		};
 
 		const group = new THREE.Group();
 		group.name = 'ActiveInteriorRoom';
@@ -2070,76 +2009,306 @@ export class WorldClient {
 
 		const floorMat = new THREE.MeshStandardMaterial({ color: 0x6b4c32, roughness: 0.85 });
 		const wallMat = new THREE.MeshStandardMaterial({ color: 0xc9bca6, roughness: 0.90 });
+		const timberMat = new THREE.MeshStandardMaterial({ color: 0x573c26, roughness: 0.82 });
 		const trimMat = new THREE.MeshStandardMaterial({ color: 0x4a3321, roughness: 0.80 });
-		const ceilMat = new THREE.MeshStandardMaterial({ color: 0x573c26, roughness: 0.88 });
 
-		// Floor & Ceiling
-		const floor = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, 0.16, id * 2.0), floorMat);
-		floor.position.y = -0.08;
-		floor.receiveShadow = true;
-		group.add(floor);
-
-		const ceil = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.05, 0.16, id * 2.05), ceilMat);
-		ceil.position.y = ih + 0.08;
-		group.add(ceil);
-
-		// 4 Interior Walls
-		const wallBack = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, ih, 0.14), wallMat);
-		wallBack.position.set(0, ih * 0.5, id);
-		group.add(wallBack);
-
-		const wallFront = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, ih, 0.14), wallMat);
-		wallFront.position.set(0, ih * 0.5, -id);
-		group.add(wallFront);
-
-		const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, ih, id * 2.0), wallMat);
-		wallLeft.position.set(-iw, ih * 0.5, 0);
-		group.add(wallLeft);
-
-		const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, ih, id * 2.0), wallMat);
-		wallRight.position.set(iw, ih * 0.5, 0);
-		group.add(wallRight);
-
-		// Exit Doorframe & Threshold Mat at -id
-		const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.05, 0.18), trimMat);
-		doorPanel.position.set(0, 1.025, -id + 0.03);
-		group.add(doorPanel);
-
-		// Warm Candle / Hearth Light
-		const hearthLight = new THREE.PointLight(0xffb469, 2.4, Math.max(iw, id) * 3.2, 1.4);
-		hearthLight.position.set(0, ih * 0.72, 0);
-		group.add(hearthLight);
-
-		// Helper to place furniture inside room bounds
-		const placeProp = (geomKey, aidKey, lx, lz, lyaw = 0) => {
-			if (Math.abs(lx) > iw - 0.45 || Math.abs(lz) > id - 0.45) return;
-			const geo = this.preloader.geometries.get(geomKey);
-			if (!geo) return;
-			const aid = this.preloader.schema.keyToId.get(aidKey) || 4500;
-			const mat = this.preloader.getArchetypeMaterial(aid);
-			const m = new THREE.Mesh(geo, mat);
-			m.position.set(lx, 0.0, lz);
-			m.rotation.y = lyaw;
+		const addOuterWall = (w, h, d, lx, ly, lz) => {
+			const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+			m.position.set(lx, ly, lz);
 			m.castShadow = true;
 			m.receiveShadow = true;
 			group.add(m);
 		};
 
-		// Furnishings sized to fit realistically inside the room
-		placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, 0.0, 0.0);
-		placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI);
-		placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.72, id - 1.15, 0.0);
-		if (iw >= 3.6) {
-			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.72, id - 1.15, 0.0);
+		// Main Hall Floor, Ceiling & Perimeter Walls (with opening at +id if L/T wing connects)
+		const floor = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.0, 0.16, id * 2.0), floorMat);
+		floor.position.y = -0.08;
+		floor.receiveShadow = true;
+		group.add(floor);
+
+		const ceil = new THREE.Mesh(new THREE.BoxGeometry(iw * 2.05, 0.16, id * 2.05), timberMat);
+		ceil.position.y = ih + 0.08;
+		group.add(ceil);
+
+		addOuterWall(iw * 2.0, ih, 0.14, 0, ih * 0.5, -id);
+		addOuterWall(0.14, ih, id * 2.0, -iw, ih * 0.5, 0);
+		addOuterWall(0.14, ih, id * 2.0, iw, ih * 0.5, 0);
+
+		if (wingBox) {
+			// Split back wall (+id) around the open wing throat [wingBox.minX .. wingBox.maxX]
+			const leftSpan = wingBox.minX - (-iw);
+			if (leftSpan > 0.12) {
+				addOuterWall(leftSpan, ih, 0.14, -iw + leftSpan * 0.5, ih * 0.5, id);
+			}
+			const rightSpan = iw - wingBox.maxX;
+			if (rightSpan > 0.12) {
+				addOuterWall(rightSpan, ih, 0.14, wingBox.maxX + rightSpan * 0.5, ih * 0.5, id);
+			}
+
+			// Wing Floor, Ceiling & 3 Outer Walls (left, right, far back)
+			const wLenZ = wingBox.maxZ - id;
+			const wMidZ = id + wLenZ * 0.5;
+			const wWidthX = wingBox.maxX - wingBox.minX;
+			const wFloor = new THREE.Mesh(new THREE.BoxGeometry(wWidthX, 0.16, wLenZ), floorMat);
+			wFloor.position.set(wingBox.cx, -0.08, wMidZ);
+			wFloor.receiveShadow = true;
+			group.add(wFloor);
+
+			const wCeil = new THREE.Mesh(new THREE.BoxGeometry(wWidthX + 0.1, 0.16, wLenZ + 0.1), timberMat);
+			wCeil.position.set(wingBox.cx, ih + 0.08, wMidZ);
+			group.add(wCeil);
+
+			addOuterWall(wWidthX, ih, 0.14, wingBox.cx, ih * 0.5, wingBox.maxZ);
+			addOuterWall(0.14, ih, wLenZ, wingBox.minX, ih * 0.5, wMidZ);
+			addOuterWall(0.14, ih, wLenZ, wingBox.maxX, ih * 0.5, wMidZ);
+
+			const wingLight = new THREE.PointLight(0xffb469, 1.9, 14.0, 1.4);
+			wingLight.position.set(wingBox.cx, 2.35, wMidZ);
+			group.add(wingLight);
+		} else {
+			addOuterWall(iw * 2.0, ih, 0.14, 0, ih * 0.5, id);
 		}
-		placeProp('geom_table', 'prop_oak_table', 0.35, -0.15, 0.0);
-		placeProp('geom_wooden_chair', 'prop_wooden_chair', -0.45, -0.15, Math.PI * 0.5);
-		placeProp('geom_wooden_chair', 'prop_wooden_chair', 1.15, -0.15, -Math.PI * 0.5);
-		placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.30, -0.45, -Math.PI * 0.5);
+
+		// Exit Doorframe at -id
+		const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.15, 0.18), trimMat);
+		doorPanel.position.set(0, 1.075, -id + 0.03);
+		group.add(doorPanel);
+
+		const addPartitionWall = (x0, z0, x1, z1, yBase = 0.0, wallH = 2.95, thick = 0.16) => {
+			const cx = (x0 + x1) * 0.5;
+			const cz = (z0 + z1) * 0.5;
+			const w = Math.max(thick, Math.abs(x1 - x0));
+			const d = Math.max(thick, Math.abs(z1 - z0));
+			const m = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), timberMat);
+			m.position.set(cx, yBase + wallH * 0.5, cz);
+			m.castShadow = true;
+			m.receiveShadow = true;
+			group.add(m);
+			partitionWalls.push({ minX: cx - w * 0.5, maxX: cx + w * 0.5, minZ: cz - d * 0.5, maxZ: cz + d * 0.5, minY: yBase, maxY: yBase + wallH });
+		};
+
+		const addWallZWithDoor = (wx, zStart, zEnd, doorZ, doorW = 1.35, yBase = 0.0, wallH = 2.95) => {
+			const d0 = doorZ - doorW * 0.5;
+			const d1 = doorZ + doorW * 0.5;
+			if (d0 > zStart + 0.1) addPartitionWall(wx, zStart, wx, d0, yBase, wallH);
+			if (zEnd > d1 + 0.1) addPartitionWall(wx, d1, wx, zEnd, yBase, wallH);
+			if (wallH > 2.2) {
+				const lintelH = wallH - 2.15;
+				const lm = new THREE.Mesh(new THREE.BoxGeometry(0.18, lintelH, doorW), trimMat);
+				lm.position.set(wx, yBase + 2.15 + lintelH * 0.5, doorZ);
+				group.add(lm);
+			}
+		};
+
+		const addWallXWithDoor = (wz, xStart, xEnd, doorX, doorW = 1.35, yBase = 0.0, wallH = 2.95) => {
+			const d0 = doorX - doorW * 0.5;
+			const d1 = doorX + doorW * 0.5;
+			if (d0 > xStart + 0.1) addPartitionWall(xStart, wz, d0, wz, yBase, wallH);
+			if (xEnd > d1 + 0.1) addPartitionWall(d1, wz, xEnd, wz, yBase, wallH);
+			if (wallH > 2.2) {
+				const lintelH = wallH - 2.15;
+				const lm = new THREE.Mesh(new THREE.BoxGeometry(doorW, lintelH, 0.18), trimMat);
+				lm.position.set(doorX, yBase + 2.15 + lintelH * 0.5, wz);
+				group.add(lm);
+			}
+		};
+
+		const propBounds = {
+			bed: [0.62, 1.05, 0.55],
+			table: [0.76, 0.50, 0.85],
+			hearth_fireplace: [0.80, 0.42, 2.80],
+			wooden_chair: [0.26, 0.26, 0.90],
+			bookshelf: [0.56, 0.22, 1.85],
+			woven_rug: null
+		};
+		const rugPalette = [0x8a3324, 0x2b547e, 0x3a6b35, 0x7a5c2e];
+		const rugTint = rugPalette[(roomSeed >>> 3) % rugPalette.length];
+
+		const placeProp = (geomKey, aidKey, lx, lz, lyaw = 0, ly = 0.0, scale = 1.0) => {
+			const geo = this.preloader.geometries.get(geomKey);
+			if (!geo) return;
+			const aid = this.preloader.schema.keyToId.get(aidKey) || 4500;
+			let mat = this.preloader.getArchetypeMaterial(aid);
+			if (geomKey === 'geom_woven_rug') {
+				mat = new THREE.MeshStandardMaterial({ color: rugTint, roughness: 0.92 });
+			}
+			const m = new THREE.Mesh(geo, mat);
+			m.position.set(lx, ly, lz);
+			m.rotation.y = lyaw;
+			if (scale !== 1.0) m.scale.setScalar(scale);
+			m.castShadow = true;
+			m.receiveShadow = true;
+			group.add(m);
+
+			const shapeTag = geomKey.replace('geom_', '');
+			const pb = propBounds[shapeTag];
+			if (pb) {
+				const cosP = Math.abs(Math.cos(lyaw));
+				const sinP = Math.abs(Math.sin(lyaw));
+				const hx = (pb[0] * cosP + pb[1] * sinP) * scale;
+				const hz = (pb[0] * sinP + pb[1] * cosP) * scale;
+				partitionWalls.push({
+					minX: lx - hx, maxX: lx + hx,
+					minZ: lz - hz, maxZ: lz + hz,
+					minY: ly, maxY: ly + pb[2] * scale
+				});
+			}
+		};
+
+		const mainLight = new THREE.PointLight(0xffb469, 2.6, Math.max(iw, id) * 3.2, 1.35);
+		mainLight.position.set(-1.0 * flipX, 2.4, 0.0);
+		group.add(mainLight);
+
+		if (isManor) {
+			const floor2Y = 3.05;
+			const addUpperDeck = (x0, z0, x1, z1) => {
+				const w = x1 - x0;
+				const d = z1 - z0;
+				const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), floorMat);
+				deck.position.set((x0 + x1) * 0.5, floor2Y - 0.11, (z0 + z1) * 0.5);
+				deck.receiveShadow = true;
+				group.add(deck);
+				upperFloors.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, topY: floor2Y });
+			};
+			addUpperDeck(-4.4, -id, iw, id);
+			addUpperDeck(-iw, 3.2, -4.4, id);
+			if (wingBox) {
+				addUpperDeck(wingBox.minX, id, wingBox.maxX, wingBox.maxZ);
+			}
+
+			const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 5.8), trimMat);
+			rail.position.set(-4.45, floor2Y + 0.475, 0.3);
+			group.add(rail);
+			partitionWalls.push({ minX: -4.55, maxX: -4.35, minZ: -2.6, maxZ: 3.2, minY: floor2Y, maxY: floor2Y + 1.05 });
+
+			const stairMinX = -7.75;
+			const stairMaxX = -5.85;
+			const stairZ0 = -2.4;
+			const stairZ1 = 3.2;
+			const stepCount = 14;
+			for (let st = 0; st < stepCount; st++) {
+				const stepH = ((st + 1) / stepCount) * floor2Y;
+				const stepD = (stairZ1 - stairZ0) / stepCount;
+				const stepZ = stairZ0 + (st + 0.5) * stepD;
+				const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stairMaxX - stairMinX, stepH, stepD + 0.03), trimMat);
+				stepMesh.position.set((stairMinX + stairMaxX) * 0.5, stepH * 0.5, stepZ);
+				stepMesh.castShadow = true;
+				stepMesh.receiveShadow = true;
+				group.add(stepMesh);
+			}
+			stairs.push({ minX: stairMinX, maxX: stairMaxX, z0: stairZ0, z1: stairZ1, y0: 0.0, y1: floor2Y });
+
+			addWallZWithDoor(1.8, 0.0, id, 3.6, 1.45, 0.0, 2.95);
+			addWallXWithDoor(0.0, 1.8, iw, 5.6, 1.45, 0.0, 2.95);
+
+			placeProp('geom_woven_rug', 'prop_woven_rug', -0.8, -1.2, 0.0, 0.0, 1.45);
+			if (!wingBox || Math.abs(wingBox.cx) > 2.2) {
+				placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI, 0.0);
+			}
+			placeProp('geom_table', 'prop_oak_table', -0.8, 1.6, 0.0, 0.0);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', -1.8, 1.6, Math.PI * 0.5, 0.0);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', 0.2, 1.6, -Math.PI * 0.5, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -3.5, -Math.PI * 0.5, 0.0);
+			placeProp('geom_table', 'prop_oak_table', 5.5, 3.8, 0.0, 0.0);
+
+			const upH = ih - floor2Y;
+			addWallZWithDoor(1.2, -id, 0.0, -3.6, 1.4, floor2Y, upH);
+			addWallZWithDoor(1.2, 0.0, id, 3.6, 1.4, floor2Y, upH);
+			addPartitionWall(1.2, 0.0, iw, 0.0, floor2Y, upH);
+
+			const upLight = new THREE.PointLight(0xffb469, 2.2, 18.0, 1.4);
+			upLight.position.set(1.0, floor2Y + 2.1, 0.0);
+			group.add(upLight);
+
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 1.1, -id + 1.4, Math.PI, floor2Y);
+			placeProp('geom_woven_rug', 'prop_woven_rug', 5.2, -3.6, 0.0, floor2Y);
+			placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -1.2, -Math.PI * 0.5, floor2Y);
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 1.1, id - 1.4, 0.0, floor2Y);
+			placeProp('geom_bed', 'prop_wooden_bed', 3.4, id - 1.4, 0.0, floor2Y);
+			placeProp('geom_woven_rug', 'prop_woven_rug', 5.2, 3.6, 0.0, floor2Y);
+
+		} else if (shape === 'longhouse') {
+			const doorOff = ((roomSeed >>> 5) % 3) - 1;
+			addWallZWithDoor(-3.4, -id, id, -1.0 + doorOff * 0.6, 1.4, 0.0, ih);
+			addWallZWithDoor(3.4, -id, id, -1.0 - doorOff * 0.6, 1.4, 0.0, ih);
+
+			placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, 0.2, 0.0, 0.0, 1.3);
+			if (!wingBox || Math.abs(wingBox.cx) > 2.0) {
+				placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', 0.0, id - 0.42, Math.PI);
+			}
+			placeProp('geom_table', 'prop_oak_table', 0.0, 0.2, 0.0);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', -1.0, 0.2, Math.PI * 0.5);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', 1.0, 0.2, -Math.PI * 0.5);
+
+			placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.9, id - 1.3, 0.0);
+			placeProp('geom_bed', 'prop_wooden_bed', -iw + 0.9, -id + 1.3, Math.PI);
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -id + 1.4, -Math.PI * 0.5);
+
+		} else if (shape === 'smithy') {
+			addWallZWithDoor(0.8, -id, id, -1.5, 1.4, 0.0, ih);
+			placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', -2.8, id - 0.45, Math.PI, 0.0, 1.25);
+			placeProp('geom_table', 'prop_oak_table', -2.6, -0.4, 0.0);
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, -id + 1.4, -Math.PI * 0.5);
+
+		} else if (shape === 'chapel') {
+			addWallZWithDoor(3.2, 4.5, id, 6.8, 1.4, 0.0, ih);
+			addWallXWithDoor(4.5, 3.2, iw, 5.4, 1.4, 0.0, ih);
+			placeProp('geom_table', 'prop_oak_table', 0.0, id - 2.4, 0.0, 0.0, 1.3);
+			placeProp('geom_woven_rug', 'prop_woven_rug', 0.0, id - 3.6, 0.0, 0.0, 1.6);
+			for (let row = 0; row < 4; row++) {
+				const pz = -5.5 + row * 2.6;
+				placeProp('geom_wooden_chair', 'prop_wooden_chair', -2.6, pz, 0.0);
+				placeProp('geom_wooden_chair', 'prop_wooden_chair', -4.2, pz, 0.0);
+				placeProp('geom_wooden_chair', 'prop_wooden_chair', 2.6, pz, 0.0);
+				placeProp('geom_wooden_chair', 'prop_wooden_chair', 4.2, pz, 0.0);
+			}
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', iw - 0.32, 6.2, -Math.PI * 0.5);
+
+		} else if (shape === 'harbor_warehouse') {
+			addWallZWithDoor(1.8, 2.0, id, 4.4, 1.4, 0.0, ih);
+			addWallXWithDoor(2.0, 1.8, iw, 4.2, 1.4, 0.0, ih);
+			placeProp('geom_table', 'prop_oak_table', 4.4, 5.6, 0.0);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', 4.4, 4.6, 0.0);
+			placeProp('geom_bed', 'prop_wooden_bed', iw - 0.9, id - 1.3, 0.0);
+
+		} else {
+			// === COTTAGE (mirrored by flipX & seeded doorway offset) ===
+			const partX = Math.min(1.4, iw * 0.25) * flipX;
+			const doorOff = ((roomSeed >>> 5) % 3) - 1;
+			addWallZWithDoor(partX, -id, id, -1.2 + doorOff * 0.5, 1.35, 0.0, ih);
+
+			placeProp('geom_woven_rug', 'prop_woven_rug', -1.8 * flipX, -0.4, 0.0);
+			if (!wingBox || Math.abs(wingBox.cx - (-1.8 * flipX)) > 2.2) {
+				placeProp('geom_hearth_fireplace', 'prop_hearth_fireplace', -1.8 * flipX, id - 0.42, Math.PI);
+			}
+			placeProp('geom_table', 'prop_oak_table', -1.8 * flipX, -0.2, 0.0);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', -2.7 * flipX, -0.2, Math.PI * 0.5 * flipX);
+			placeProp('geom_wooden_chair', 'prop_wooden_chair', -0.9 * flipX, -0.2, -Math.PI * 0.5 * flipX);
+
+			placeProp('geom_bed', 'prop_wooden_bed', (iw - 0.85) * flipX, id - 1.25, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', (iw - 0.32) * flipX, -id + 1.2, -Math.PI * 0.5 * flipX);
+		}
+
+		// Furnish the L-Shape or T-Shape rear wing with its own cozy bedroom/study!
+		if (wingBox) {
+			const wMidZ = (id + wingBox.maxZ) * 0.5;
+			addWallXWithDoor(id + 0.1, wingBox.minX, wingBox.maxX, wingBox.cx, 1.45, 0.0, ih);
+			placeProp('geom_woven_rug', 'prop_woven_rug', wingBox.cx, wMidZ, 0.0, 0.0, 1.15);
+			placeProp('geom_bed', 'prop_wooden_bed', wingBox.maxX - 0.9, wingBox.maxZ - 1.25, 0.0);
+			placeProp('geom_bookshelf', 'prop_bookshelf', wingBox.minX + 0.32, wMidZ, Math.PI * 0.5);
+			if (isManor) {
+				placeProp('geom_bed', 'prop_wooden_bed', wingBox.maxX - 0.9, wingBox.maxZ - 1.25, 0.0, 3.05);
+				placeProp('geom_woven_rug', 'prop_woven_rug', wingBox.cx, wMidZ, 0.0, 3.05, 1.15);
+			}
+		}
 
 		this._interiorGroup = group;
 		this.scene.add(group);
 	}
+
 
 	clearActiveInterior() {
 		if (this.activeInterior && !this.activeInterior.useOffset) {
@@ -2176,211 +2345,3 @@ export class WorldClient {
 
 
 
-
-
-
-// import * as THREE from 'three';
-// import { DEBUG_CONFIG } from './debugClient.js';
-
-// export const CHUNK_SIZE = 32;
-// export const VIEW_RADIUS = 2; // 5x5 = 25 active chunks
-// const CHUNK_SEGMENTS = 16;
-
-// // //Edit per-chunk prop population right here
-// // export const CHUNK_PROP_POPULATION = {
-// //     trees:  { min: 8,  max: 16, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
-// //     rocks:  { min: 5,  max: 10, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
-// //     bushes: { min: 8,  max: 14, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
-// // };
-
-// export const CHUNK_PROP_POPULATION = {
-//     trees:  { min: 0,  max: 50, minScale: 0.75, maxScale: 1.40, clearRadius: 6.0, heightPad: 7.2, radiusPad: 1.8 },
-//     rocks:  { min: 0,  max: 50, minScale: 0.55, maxScale: 1.45, clearRadius: 4.0, heightPad: 1.2, radiusPad: 1.0 },
-//     bushes: { min: 0,  max: 50, minScale: 0.65, maxScale: 1.25, clearRadius: 4.0, heightPad: 1.2, radiusPad: 0.9 }
-// };
-
-// export function getMaxActiveProps(propKey) {
-//     const activeChunks = (VIEW_RADIUS * 2 + 1) ** 2;
-//     return activeChunks * (CHUNK_PROP_POPULATION[propKey]?.max || 16);
-// }
-
-// const loadedChunks = new Map();
-// const chunkPropData = new Map();
-// let originAxesGroup = null;
-
-// function seededHash(seed, a, b, c = 0) {
-//     let h = Math.imul(seed ^ a, 0x27d4eb2d) ^ Math.imul(b, 0x165667b1) ^ Math.imul(c, 0x9e3779b9);
-//     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-//     return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-// }
-
-// export function getActiveChunkProps() {
-//     return chunkPropData;
-// }
-
-// export function getTerrainHeight(seed, x, z, layer = 0) {
-//     if (layer !== 0) return 0.0;
-//     const s = seed * 0.013;
-//     const ridge = Math.sin(x * 0.025 + s) * Math.cos(z * 0.025 - s) * 14.0;
-//     const hills = Math.sin(x * 0.09 - s * 2.0) * 2.2 + Math.cos(z * 0.08 + s) * 2.2;
-//     const detail = Math.sin((x + z) * 0.22) * 0.45;
-//     return ridge + hills + detail;
-// }
-
-// export function initWorldScene(scene) {
-//     scene.background = new THREE.Color(0x0b0e14);
-//     scene.fog = new THREE.FogExp2(0x0b0e14, 0.012);
-
-//     scene.add(new THREE.HemisphereLight(0xddeeff, 0x223322, 1.1));
-//     const sun = new THREE.DirectionalLight(0xfff5e4, 1.4);
-//     sun.position.set(40, 80, 30);
-//     scene.add(sun);
-
-//     originAxesGroup = new THREE.Group();
-//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 10, 0.2, 0, 0xff4d6d));
-//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 10.2, 0, 0x80ed99));
-//     originAxesGroup.add(makeAxisLine(0, 0.2, 0, 0, 0.2, -10, 0x00ffcc));
-//     originAxesGroup.visible = DEBUG_CONFIG.enabled;
-//     scene.add(originAxesGroup);
-// }
-
-// function makeAxisLine(x1, y1, z1, x2, y2, z2, colorHex) {
-//     const geom = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)]);
-//     return new THREE.Line(geom, new THREE.LineBasicMaterial({ color: colorHex }));
-// }
-
-// function generateChunkProps(seed, cx, cz, layer) {
-//     if (layer !== 0) {
-//         return {
-//             trees:  { items: [], sphere: null },
-//             rocks:  { items: [], sphere: null },
-//             bushes: { items: [], sphere: null }
-//         };
-//     }
-//     return {
-//         trees:  scatterPropGroup(seed, cx, cz, layer, 10,  CHUNK_PROP_POPULATION.trees),
-//         rocks:  scatterPropGroup(seed, cx, cz, layer, 200, CHUNK_PROP_POPULATION.rocks),
-//         bushes: scatterPropGroup(seed, cx, cz, layer, 400, CHUNK_PROP_POPULATION.bushes)
-//     };
-// }
-
-// function scatterPropGroup(seed, cx, cz, layer, salt, cfg) {
-//     const items = [];
-//     const startX = cx * CHUNK_SIZE;
-//     const startZ = cz * CHUNK_SIZE;
-//     const span = Math.max(0, cfg.max - cfg.min + 1);
-//     const count = cfg.min + Math.floor(seededHash(seed, cx, cz, salt) * span);
-
-//     const bounds = new THREE.Box3();
-//     const ptMin = new THREE.Vector3();
-//     const ptMax = new THREE.Vector3();
-
-//     for (let i = 0; i < count; i++) {
-//         const base = salt + i * 4;
-//         const wx = startX + seededHash(seed, cx, cz, base + 1) * CHUNK_SIZE;
-//         const wz = startZ + seededHash(seed, cx, cz, base + 2) * CHUNK_SIZE;
-//         if (Math.hypot(wx, wz) < cfg.clearRadius) continue;
-
-//         const wy = getTerrainHeight(seed, wx, wz, layer);
-//         const yaw = seededHash(seed, cx, cz, base + 3) * Math.PI * 2;
-//         const scale = cfg.minScale + seededHash(seed, cx, cz, base + 4) * (cfg.maxScale - cfg.minScale);
-
-//         items.push({ x: wx, y: wy, z: wz, yaw, scale });
-
-//         const r = cfg.radiusPad * scale;
-//         ptMin.set(wx - r, wy - 0.5, wz - r);
-//         ptMax.set(wx + r, wy + cfg.heightPad * scale, wz + r);
-//         bounds.expandByPoint(ptMin);
-//         bounds.expandByPoint(ptMax);
-//     }
-
-//     const sphere = items.length > 0 ? bounds.getBoundingSphere(new THREE.Sphere()) : null;
-//     return { items, sphere };
-// }
-
-// export function updateWorldChunks(scene, camera, registry) {
-//     if (originAxesGroup) originAxesGroup.visible = DEBUG_CONFIG.enabled;
-
-//     const centerCx = Math.floor(camera.position.x / CHUNK_SIZE);
-//     const centerCz = Math.floor(camera.position.z / CHUNK_SIZE);
-//     const layer = registry.activeLayer;
-//     const needed = new Set();
-
-//     for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
-//         for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
-//             const cx = centerCx + dx;
-//             const cz = centerCz + dz;
-//             const key = `${layer}:${cx}:${cz}`;
-//             needed.add(key);
-
-//             if (!loadedChunks.has(key)) {
-//                 const chunkGroup = buildTerrainChunk(registry.seed, cx, cz, layer);
-//                 scene.add(chunkGroup);
-//                 loadedChunks.set(key, chunkGroup);
-//                 chunkPropData.set(key, generateChunkProps(registry.seed, cx, cz, layer));
-//             }
-//         }
-//     }
-
-//     for (const [key, group] of loadedChunks.entries()) {
-//         if (!needed.has(key)) {
-//             scene.remove(group);
-//             group.traverse((obj) => { if (obj.geometry) obj.geometry.dispose(); });
-//             loadedChunks.delete(key);
-//             chunkPropData.delete(key);
-//         } else {
-//             const dbg = group.getObjectByName('debugChunkVisuals');
-//             if (dbg) dbg.visible = DEBUG_CONFIG.enabled;
-//         }
-//     }
-// }
-
-// function buildTerrainChunk(seed, cx, cz, layer) {
-//     const group = new THREE.Group();
-//     const geom = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SEGMENTS, CHUNK_SEGMENTS);
-//     geom.rotateX(-Math.PI / 2);
-
-//     const startX = cx * CHUNK_SIZE;
-//     const startZ = cz * CHUNK_SIZE;
-//     const worldOffsetX = startX + CHUNK_SIZE * 0.5;
-//     const worldOffsetZ = startZ + CHUNK_SIZE * 0.5;
-//     const pos = geom.attributes.position;
-
-//     for (let i = 0; i < pos.count; i++) {
-//         const wx = pos.getX(i) + worldOffsetX;
-//         const wz = pos.getZ(i) + worldOffsetZ;
-//         pos.setY(i, getTerrainHeight(seed, wx, wz, layer));
-//     }
-//     geom.computeVertexNormals();
-
-//     const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
-//         color: layer === 0 ? 0x3b5238 : 0x383b42, flatShading: true, roughness: 0.9
-//     }));
-//     mesh.position.set(worldOffsetX, 0, worldOffsetZ);
-//     group.add(mesh);
-
-//     const debugGroup = new THREE.Group();
-//     debugGroup.name = 'debugChunkVisuals';
-//     debugGroup.visible = DEBUG_CONFIG.enabled;
-
-//     const wire = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
-//         color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.08
-//     }));
-//     wire.position.set(worldOffsetX, 0.02, worldOffsetZ);
-//     debugGroup.add(wire);
-
-//     const borderPts = [];
-//     const step = CHUNK_SIZE / CHUNK_SEGMENTS;
-//     for (let i = 0; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ, layer) + 0.08, startZ));
-//     for (let i = 1; i <= CHUNK_SEGMENTS; i++) borderPts.push(new THREE.Vector3(startX + CHUNK_SIZE, getTerrainHeight(seed, startX + CHUNK_SIZE, startZ + i * step, layer) + 0.08, startZ + i * step));
-//     for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX + i * step, getTerrainHeight(seed, startX + i * step, startZ + CHUNK_SIZE, layer) + 0.08, startZ + CHUNK_SIZE));
-//     for (let i = CHUNK_SEGMENTS - 1; i >= 0; i--) borderPts.push(new THREE.Vector3(startX, getTerrainHeight(seed, startX, startZ + i * step, layer) + 0.08, startZ + i * step));
-
-//     debugGroup.add(new THREE.Line(
-//         new THREE.BufferGeometry().setFromPoints(borderPts),
-//         new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.6 })
-//     ));
-
-//     group.add(debugGroup);
-//     return group;
-// }

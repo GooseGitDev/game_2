@@ -1325,6 +1325,55 @@
 			},
 			"sockets": []
 		},
+
+		{
+			"id": 2500,
+			"key": "item_wood_log",
+			"name": "Timber Log",
+			"taxonomy": [
+				"item",
+				"resource",
+				"wood"
+			],
+			"flags": 79,
+			"radius": 0.24,
+			"halfHeight": 0.14,
+			"moveSpeed": 0.0,
+			"containerSlots": 0,
+			"equipSlotId": 0,
+			"damage": 0.0,
+			"armor": 0.0,
+			"visual": {
+				"shape": "limb_box",
+				"color": "#6e4726"
+			},
+			"sockets": []
+		},
+		{
+			"id": 2510,
+			"key": "item_iron_ore",
+			"name": "Iron Ore Chunk",
+			"taxonomy": [
+				"item",
+				"resource",
+				"ore"
+			],
+			"flags": 79,
+			"radius": 0.22,
+			"halfHeight": 0.16,
+			"moveSpeed": 0.0,
+			"containerSlots": 0,
+			"equipSlotId": 0,
+			"damage": 0.0,
+			"armor": 0.0,
+			"visual": {
+				"shape": "boulder_ore",
+				"color": "#5c5552"
+			},
+			"sockets": []
+		},
+
+
 		{
 			"id": 3000,
 			"key": "struct_cottage",

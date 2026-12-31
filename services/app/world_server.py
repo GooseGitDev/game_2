@@ -67,6 +67,10 @@ class WorldManager:
 		self.world_seed: int = int(world_seed)
 		self.promoted_seed_objects: Dict[Tuple[int, int, int], int] = {}
 
+		self._scatter_cache: Dict[Tuple[int, int], List[dict]] = {}
+		self.scatter_node_hp: Dict[Tuple[int, int, int], int] = {}
+		self.depleted_scatter_nodes: Dict[Tuple[int, int, int], int] = {}
+
 		self.chunk_seed_cache: Dict[Tuple[int, int], List[dict]] = {}
 		self.chunks = self.chunk_seed_cache
 		self._settlement_cache: Dict[Tuple[int, int], Optional[dict]] = {}
@@ -416,25 +420,30 @@ class WorldManager:
 	)
 	_STREET_SUFFIXES = ("Way", "Lane", "Street", "Row", "Avenue", "Road", "Walk", "Cross")
 
+
+	_TOWN_PREFIXES = (
+		"Oak", "High", "Iron", "Silver", "Ash", "Thorn", "Briar", "Stone",
+		"Raven", "White", "Red", "Frost", "Alder", "Barrow", "Harrow", "Dun"
+	)
+	_TOWN_SUFFIXES = (
+		"haven", "barrow", "ford", "mere", "wick", "watch", "vale", "bridge",
+		"keep", "stead", "gate", "hollow", "crest", "moor", "wood", "shire"
+	)
+
+	def _generate_settlement_name(self, seed: int) -> str:
+		h = _hash2d(seed, 4219, 8837)
+		p = self._TOWN_PREFIXES[h % len(self._TOWN_PREFIXES)]
+		s = self._TOWN_SUFFIXES[(h >> 8) % len(self._TOWN_SUFFIXES)]
+		return f"{p}{s}"
+
+
+
 	def _generate_street_name(self, seed: int, row_idx: int) -> str:
 		h = _hash2d(seed, row_idx * 41 + 7, 9013)
 		p = self._STREET_PREFIXES[h % len(self._STREET_PREFIXES)]
 		s = self._STREET_SUFFIXES[(h >> 7) % len(self._STREET_SUFFIXES)]
 		return f"{p} {s}"
 
-	def _pick_building_spec(self, bh: int, tier: int, allow_large: bool, civic_counts: dict, max_smithies: int) -> Tuple[str, float, float, float]:
-		roll = bh % 20
-		if tier >= 2 and allow_large and roll == 0 and civic_counts.get("chapel", 0) < 1:
-			civic_counts["chapel"] = civic_counts.get("chapel", 0) + 1
-			return "struct_chapel", 8.0, 12.0, 5.40
-		if tier >= 1 and allow_large and roll in (1, 2):
-			return "struct_manor", 10.0, 7.5, 6.20
-		if roll in (3, 4) and civic_counts.get("smithy", 0) < max_smithies:
-			civic_counts["smithy"] = civic_counts.get("smithy", 0) + 1
-			return "struct_smithy", 7.0, 5.0, 3.30
-		if roll in (5, 6, 7, 8):
-			return "struct_longhouse", 8.0, 5.0, 3.40
-		return "struct_cottage", 5.5, 4.5, 3.10
 
 	def _populate_household(self, citizens: List[dict], seed: int, lot_idx: int, b: dict) -> None:
 		bx, by, bz, byaw, hd = float(b["x"]), float(b["y"]), float(b["z"]), float(b["yaw"]), float(b["half_d"])
@@ -504,12 +513,59 @@ class WorldManager:
 				"yaw": byaw + math.pi
 			})
 
+	def _pick_building_spec(self, bh: int, tier: int, allow_large: bool, civic_counts: dict, max_smithies: int) -> dict:
+		roll = bh % 20
+		w_scale = 0.90 + ((bh >> 5) & 7) * 0.04
+		d_scale = 0.90 + ((bh >> 8) & 7) * 0.035
+
+		if tier >= 2 and allow_large and roll == 0 and civic_counts.get("chapel", 0) < 1:
+			civic_counts["chapel"] = civic_counts.get("chapel", 0) + 1
+			return {"archetype_key": "struct_chapel", "hw": 8.0, "hd": 12.0, "height": 5.40, "plan": "rect", "wing": None, "w_scale": 1.0, "d_scale": 1.0}
+		if tier >= 1 and allow_large and roll in (1, 2):
+			hw, hd, h = round(10.0 * w_scale, 2), round(7.5 * d_scale, 2), 6.20
+			plan_roll = (bh >> 11) % 3
+			wing = None
+			if plan_roll == 1:
+				side = -1.0 if ((bh >> 13) & 1) == 0 else 1.0
+				whw, whd = 4.4, 5.2
+				wing = {"cx": side * (hw - whw), "cz": hd + whd - 0.2, "hw": whw, "hd": whd, "height": 6.20}
+			elif plan_roll == 2:
+				whw, whd = 4.8, 5.0
+				wing = {"cx": 0.0, "cz": hd + whd - 0.2, "hw": whw, "hd": whd, "height": 6.20}
+			return {"archetype_key": "struct_manor", "hw": hw, "hd": hd, "height": h, "plan": ("l_shape" if plan_roll == 1 else ("t_shape" if plan_roll == 2 else "rect")), "wing": wing, "w_scale": w_scale, "d_scale": d_scale}
+		if roll in (3, 4) and civic_counts.get("smithy", 0) < max_smithies:
+			civic_counts["smithy"] = civic_counts.get("smithy", 0) + 1
+			return {"archetype_key": "struct_smithy", "hw": 7.0, "hd": 5.0, "height": 3.30, "plan": "rect", "wing": None, "w_scale": 1.0, "d_scale": 1.0}
+		if roll in (5, 6, 7, 8):
+			hw, hd, h = round(8.0 * w_scale, 2), round(5.0 * d_scale, 2), 3.40
+			plan_roll = (bh >> 11) % 3
+			wing = None
+			if plan_roll == 1:
+				side = -1.0 if ((bh >> 13) & 1) == 0 else 1.0
+				whw, whd = 3.6, 4.2
+				wing = {"cx": side * (hw - whw), "cz": hd + whd - 0.2, "hw": whw, "hd": whd, "height": 3.40}
+			elif plan_roll == 2:
+				whw, whd = 3.8, 4.0
+				wing = {"cx": 0.0, "cz": hd + whd - 0.2, "hw": whw, "hd": whd, "height": 3.40}
+			return {"archetype_key": "struct_longhouse", "hw": hw, "hd": hd, "height": h, "plan": ("l_shape" if plan_roll == 1 else ("t_shape" if plan_roll == 2 else "rect")), "wing": wing, "w_scale": w_scale, "d_scale": d_scale}
+
+		hw, hd, h = round(5.5 * w_scale, 2), round(4.5 * d_scale, 2), 3.10
+		plan_roll = (bh >> 11) % 3
+		wing = None
+		if plan_roll == 1:
+			side = -1.0 if ((bh >> 13) & 1) == 0 else 1.0
+			whw, whd = 3.0, 3.6
+			wing = {"cx": side * (hw - whw), "cz": hd + whd - 0.2, "hw": whw, "hd": whd, "height": 3.10}
+		return {"archetype_key": "struct_cottage", "hw": hw, "hd": hd, "height": h, "plan": ("l_shape" if plan_roll == 1 else "rect"), "wing": wing, "w_scale": w_scale, "d_scale": d_scale}
+
 	def get_settlement_layout(self, s: dict) -> dict:
 		if "layout" in s:
 			return s["layout"]
 
 		scx, scz, base_y, rad, seed, is_town = s["cx"], s["cz"], s["base_y"], s["radius"], s["seed"], s["is_town"]
 		tier = s.get("tier", 1 if is_town else 0)
+		s["name"] = self._generate_settlement_name(seed)
+
 		stamps = self._get_settlement_stamps(s)
 
 		streets: List[Tuple[float, float, float, float, float]] = []
@@ -539,15 +595,14 @@ class WorldManager:
 
 		def _overlaps_existing(nx: float, nz: float, nhw: float, nhd: float) -> bool:
 			for eb in buildings:
-				if (nhw + eb["half_w"] + 1.75) > abs(nx - eb["x"]) and (nhd + eb["half_d"] + 1.75) > abs(nz - eb["z"]):
+				eb_hd = eb["half_d"] + (eb["wing"]["hd"] if eb.get("wing") else 0.0)
+				if (nhw + eb["half_w"] + 1.85) > abs(nx - eb["x"]) and (nhd + eb_hd + 1.85) > abs(nz - eb["z"]):
 					return True
 			return False
 
-
-
 		civic_counts: dict = {}
 		max_smithies = max(1, int(rad // 55.0))
-		avenue_step = 38.0
+		avenue_step = 44.0
 		z_cursor = scz - math.floor((scz - min_z) / avenue_step) * avenue_step
 		row_idx = 0
 		lot_global = 0
@@ -571,7 +626,7 @@ class WorldManager:
 				x_scan += 4.0
 
 			for side_idx, side in enumerate((-1.0, 1.0)):
-				base_row_z = z_cursor + side * 14.8
+				base_row_z = z_cursor + side * 16.5
 				base_yaw = 0.0 if side > 0.0 else math.pi
 				cursor_x = min_x + 12.0
 				house_num = (row_idx + 1) * 100 + (2 if side > 0.0 else 1)
@@ -580,36 +635,44 @@ class WorldManager:
 						cursor_x += 15.0
 						continue
 					bh = _hash2d(seed, int(base_row_z) + lot_global * 17, int(cursor_x))
-					z_jitter = (((bh >> 9) & 15) / 15.0) * 4.2 - 1.6
-					yaw_jitter = ((((bh >> 13) & 15) / 15.0) - 0.5) * 0.26
+					z_jitter = (((bh >> 9) & 15) / 15.0) * 3.8 - 1.4
+					yaw_jitter = ((((bh >> 13) & 15) / 15.0) - 0.5) * 0.24
 					lot_z = base_row_z + side * z_jitter
 					byaw = base_yaw + yaw_jitter
-					bkey, hw, hd, bh_height = self._pick_building_spec(bh, tier, True, civic_counts, max_smithies)
-					if 0.88 >= self._settlement_norm_dist(cursor_x, lot_z, s) and not _overlaps_existing(cursor_x, lot_z, hw + 0.5, hd + 0.5):
+					spec = self._pick_building_spec(bh, tier, True, civic_counts, max_smithies)
+					bkey, hw, hd, bh_height = spec["archetype_key"], spec["hw"], spec["hd"], spec["height"]
+					tot_hd = hd + (spec["wing"]["hd"] if spec["wing"] else 0.0)
+					if 0.88 >= self._settlement_norm_dist(cursor_x, lot_z, s) and not _overlaps_existing(cursor_x, lot_z, hw + 0.5, tot_hd + 0.5):
 						lot_raw_y = self._raw_terrain_height(cursor_x, lot_z)
 						if lot_raw_y >= 0.90 and 0.15 >= self.sample_road_factor(cursor_x, lot_z):
 							gy = self.sample_height_exact(cursor_x, lot_z)
 							addr = f"{house_num} {street_name}"
-							b_rec = {"archetype_key": bkey, "x": cursor_x, "y": gy, "z": lot_z, "yaw": byaw, "half_w": hw, "half_d": hd, "height": bh_height, "address": addr, "street": street_name}
+							b_rec = {
+								"archetype_key": bkey, "x": cursor_x, "y": gy, "z": lot_z, "yaw": byaw,
+								"half_w": hw, "half_d": hd, "height": bh_height, "address": addr, "street": street_name,
+								"plan": spec["plan"], "wing": spec["wing"], "w_scale": spec["w_scale"], "d_scale": spec["d_scale"], "bh": bh
+							}
 							buildings.append(b_rec)
 							self._populate_household(citizens, seed, lot_global, b_rec)
 							house_num += 2
 						elif -0.55 <= lot_raw_y < 0.85 and (bh % 4) == 0 and not _overlaps_existing(cursor_x, lot_z, 7.4, 9.4):
 							addr = f"{house_num} Harbor Row"
-							b_rec = {"archetype_key": "struct_harbor_warehouse", "x": cursor_x, "y": 0.0, "z": lot_z, "yaw": byaw, "half_w": 7.0, "half_d": 9.0, "height": 4.30, "address": addr, "street": "Harbor Row"}
+							b_rec = {
+								"archetype_key": "struct_harbor_warehouse", "x": cursor_x, "y": 0.0, "z": lot_z, "yaw": byaw,
+								"half_w": 7.0, "half_d": 9.0, "height": 4.30, "address": addr, "street": "Harbor Row",
+								"plan": "rect", "wing": None, "w_scale": 1.0, "d_scale": 1.0, "bh": bh
+							}
 							buildings.append(b_rec)
 							self._populate_household(citizens, seed, lot_global, b_rec)
 							house_num += 2
-					cursor_x += hw * 2.0 + 1.4 + ((bh >> 4) & 7) * 0.85
+					cursor_x += hw * 2.0 + 1.5 + ((bh >> 4) & 7) * 0.85
 					lot_global += 1
-
 
 			z_cursor += avenue_step
 			row_idx += 1
 
 		streets.append((scx, min_z - 2.0, scx, max_z + 2.0, 2.8))
 
-		# Clustered Market Stalls & Lanterns scaled to settlement size
 		stall_count = max(2, min(8, int(rad // 22.0)))
 		for m in range(stall_count):
 			mang = (m / float(stall_count)) * math.pi * 2.0 + 0.42
@@ -623,7 +686,6 @@ class WorldManager:
 			if self._raw_terrain_height(lx, lz) >= 0.65:
 				props.append({"archetype_key": "prop_lantern_post", "x": lx, "y": self.sample_height_exact(lx, lz), "z": lz, "yaw": lang, "radius": 0.35, "height": 3.1})
 
-		# Outer perimeter walls: Stone walls open ONLY for inter-town highways; Wood fences open randomly for local lanes
 		seg_width = 4.3 if is_town else 3.0
 		wall_key = "struct_stone_wall" if is_town else "struct_wood_fence"
 		half_len = 2.2 if is_town else 1.55
@@ -663,8 +725,19 @@ class WorldManager:
 
 					if 0.85 > self._raw_terrain_height(wx, wz):
 						continue
-					# Inter-town highway opening (applies to both stone walls and wood fences)
-					if self.sample_road_factor(wx, wz) > 0.22:
+
+					rf = self.sample_road_factor(wx, wz)
+					if rf > 0.22:
+						swx = wx + math.cos(wyaw) * 5.2
+						swz = wz - math.sin(wyaw) * 5.2
+						if self._raw_terrain_height(swx, swz) >= 0.75:
+							too_close = any(math.hypot(swx - sp["x"], swz - sp["z"]) < 24.0 for sp in signposts)
+							if not too_close:
+								swy = self.sample_height_exact(swx, swz)
+								kind_label = "City" if tier >= 3 else ("Town" if is_town else "Village")
+								label = f"Welcome to {s['name']} ({kind_label})"
+								props.append({"archetype_key": "prop_street_signpost", "x": swx, "y": swy, "z": swz, "yaw": wyaw + math.pi * 0.5, "radius": 0.25, "height": 2.45})
+								signposts.append({"name": label, "kind": "town", "x": swx, "y": swy, "z": swz})
 						continue
 
 					# Internal streets: Stone walls stay closed; Wood fences open randomly
@@ -722,6 +795,7 @@ class WorldManager:
 									props.append({"archetype_key": "prop_cargo_stack", "x": cx_bank, "y": max(0.05, self.sample_height_exact(cx_bank, cz_bank)), "z": cz_bank, "yaw": out_yaw, "radius": 1.1, "height": 0.95})
 							if ((ph >> 2) & 1) == 0:
 								bx_boat = pier_x + math.cos(out_yaw) * 3.8
+								# bz_boat = pierZ - math.sin(out_yaw) * 3.8
 								bz_boat = pier_z - math.sin(out_yaw) * 3.8
 								if -0.5 >= self._raw_terrain_height(bx_boat, bz_boat):
 									props.append({"archetype_key": "prop_moored_boat", "x": bx_boat, "y": 0.0, "z": bz_boat, "yaw": out_yaw, "radius": 2.2, "height": 0.65})
@@ -1016,6 +1090,121 @@ class WorldManager:
 	# 	self.chunk_seed_cache[key] = objs
 	# 	return objs
 
+	@staticmethod
+	def _mulberry32_step(state: int) -> Tuple[int, float]:
+		state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+		t = state
+		t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+		t = (t ^ (t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF))) & 0xFFFFFFFF
+		val = ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296.0
+		return state, val
+
+	def get_chunk_scatter(self, cx: int, cz: int) -> List[dict]:
+		key = (cx, cz)
+		if key in self._scatter_cache:
+			return self._scatter_cache[key]
+
+		cs = CFG.CHUNK_SIZE
+		origin_x = cx * cs
+		origin_z = cz * cs
+		ch_hash = _hash2d(cx, cz, self.world_seed)
+		rng_state = ch_hash if ch_hash != 0 else 0x12345678
+		objs: List[dict] = []
+
+		for _slot in range(24):
+			rng_state, rx = self._mulberry32_step(rng_state)
+			rng_state, rz = self._mulberry32_step(rng_state)
+			rng_state, r_type = self._mulberry32_step(rng_state)
+			rng_state, r_yaw = self._mulberry32_step(rng_state)
+			rng_state, r_scale = self._mulberry32_step(rng_state)
+
+			wx = origin_x + rx * cs
+			wz = origin_z + rz * cs
+			_, _, _, biome_id = self._sample_biome_values(wx, wz)
+			wy = self.sample_height_exact(wx, wz)
+
+			if 0.8 > wy or wy > 56.0:
+				continue
+			if self.sample_road_factor(wx, wz) > 0.08:
+				continue
+
+			reg_x = math.floor(wx / REGION_SIZE)
+			reg_z = math.floor(wz / REGION_SIZE)
+			sett = self.get_settlement_at_region(reg_x, reg_z)
+			if sett is not None and (sett["radius"] + 6.0) > math.hypot(wx - sett["cx"], wz - sett["cz"]):
+				continue
+
+			hx1 = self.sample_height_exact(wx + 1.0, wz)
+			hz1 = self.sample_height_exact(wx, wz + 1.0)
+			if max(abs(hx1 - wy), abs(hz1 - wy)) > 1.35:
+				continue
+
+			yaw = r_yaw * math.pi * 2.0
+			scale = 0.8 + r_scale * 0.55
+			flora_thresh = 0.72 if biome_id == 4 else 0.35
+			kind = None
+			if biome_id in (3, 4, 5) and flora_thresh > r_type:
+				kind = "flora"
+			elif biome_id in (2, 6) and 0.28 > r_type:
+				kind = "mineral"
+			elif 0.12 > r_type:
+				kind = "mineral"
+
+			if kind is None:
+				continue
+
+			objs.append({
+				"obj_idx": len(objs),
+				"kind": kind,
+				"wx": wx,
+				"wy": wy,
+				"wz": wz,
+				"yaw": yaw,
+				"scale": scale,
+			})
+
+		self._scatter_cache[key] = objs
+		return objs
+
+	def harvest_scatter_node(self, cx: int, cz: int, obj_idx: int, world_tick: int) -> Tuple[str, Optional[dict]]:
+		"""Applies 1 harvest hit to a tree/rock. Returns ('hit'|'depleted'|'invalid', node_dict)."""
+		nodes = self.get_chunk_scatter(cx, cz)
+		if 0 > obj_idx or obj_idx >= len(nodes):
+			return "invalid", None
+		node = nodes[obj_idx]
+		nkey = (cx, cz, obj_idx)
+		if nkey in self.depleted_scatter_nodes:
+			return "invalid", node
+
+		hp = self.scatter_node_hp.get(nkey, 3) - 1
+		if hp > 0:
+			self.scatter_node_hp[nkey] = hp
+			return "hit", node
+
+		self.scatter_node_hp.pop(nkey, None)
+		self.depleted_scatter_nodes[nkey] = world_tick + 2400  # Respawns after 120s (2400 ticks)
+
+		# Spawn physical Wood Logs or Iron Ore Chunks at the base of the node
+		drop_key = "item_wood_log" if node["kind"] == "flora" else "item_iron_ore"
+		drop_aid = self.schema.key_to_id.get(drop_key, 0)
+		if drop_aid != 0:
+			drop_count = 2 if node["scale"] >= 1.05 else 1
+			for d_i in range(drop_count):
+				ang = node["yaw"] + d_i * 2.1
+				dx = node["wx"] + math.cos(ang) * 0.75
+				dz = node["wz"] + math.sin(ang) * 0.75
+				dy = self.sample_height_exact(dx, dz) + 0.18
+				self.entities.spawn(
+					archetype_id=drop_aid,
+					x=dx, y=dy, z=dz,
+					yaw=ang,
+					faction_id=0,
+					extra_flags=CFG.FLAG_DIRTY_NET | CFG.FLAG_DIRTY_DB
+				)
+		return "depleted", node
+
+
+
 	def promote_seed_object(self, cx: int, cz: int, seed_obj_idx: int) -> int:
 		key = (cx, cz, seed_obj_idx)
 		existing = self.promoted_seed_objects.get(key, CFG.NULL_ENTITY)
@@ -1045,43 +1234,6 @@ class WorldManager:
 		return handle
 
 
-	# def ensure_settlement_citizens_spawned(self, wx: float, wz: float) -> None:
-	# 	"""Materializes dormant deterministic citizens in settlements near (wx, wz) once per settlement."""
-	# 	rx = math.floor(wx / REGION_SIZE)
-	# 	rz = math.floor(wz / REGION_SIZE)
-	# 	for drx in (-1, 0, 1):
-	# 		for drz in (-1, 0, 1):
-	# 			s = self.get_settlement_at_region(rx + drx, rz + drz)
-	# 			if s is None:
-	# 				continue
-	# 			s_key = (s["rx"], s["rz"])
-	# 			if s_key in self._spawned_settlements:
-	# 				continue
-	# 			if math.hypot(wx - s["cx"], wz - s["cz"]) > s["radius"] * 1.3 + 48.0:
-	# 				continue
-
-	# 			self._spawned_settlements.add(s_key)
-	# 			layout = self.get_settlement_layout(s)
-	# 			spawned = 0
-	# 			for spec in layout["citizens"]:
-	# 				if spawned >= 28:
-	# 					break
-	# 				aid = self.schema.key_to_id.get(spec["archetype_key"], 0)
-	# 				if aid == 0:
-	# 					continue
-	# 				handle = self.entities.spawn(
-	# 					archetype_id=aid,
-	# 					x=spec["x"],
-	# 					y=spec["y"],
-	# 					z=spec["z"],
-	# 					yaw=spec["yaw"],
-	# 					faction_id=1,
-	# 					extra_flags=CFG.FLAG_AI_AGENT | CFG.FLAG_DIRTY_NET
-	# 				)
-	# 				if handle != CFG.NULL_ENTITY:
-	# 					self.citizen_names[handle] = spec["citizen_name"]
-	# 					self.citizen_homes[handle] = (spec["home_x"], spec["home_z"])
-	# 					spawned += 1
 
 	@staticmethod
 	def _is_occluded_by_building(px: float, pz: float, tx: float, tz: float, layout: dict) -> bool:
@@ -1277,22 +1429,3 @@ WorldServer = WorldManager
 
 
 
-# import math
-
-# WORLD_SEED = 1337
-# CHUNK_SIZE = 32.0  # 32m x 32m metric chunks
-
-# def get_terrain_height(seed: int, x: float, z: float, layer: int = 0) -> float:
-#     """Deterministic low-poly mountain & rolling hill heightfield (1 unit = 1 meter)."""
-#     if layer != 0:
-#         return 0.0  # Flat floor baseline for underground cave/interior layers
-
-#     s = seed * 0.013
-#     # Broad Daggerfall-style mountain ridges + local rolling hills
-#     ridge = math.sin(x * 0.025 + s) * math.cos(z * 0.025 - s) * 14.0
-#     hills = math.sin(x * 0.09 - s * 2.0) * 2.2 + math.cos(z * 0.08 + s) * 2.2
-#     detail = math.sin((x + z) * 0.22) * 0.45
-#     return round(ridge + hills + detail, 3)
-
-# def get_chunk_coords(x: float, z: float) -> tuple[int, int]:
-#     return math.floor(x / CHUNK_SIZE), math.floor(z / CHUNK_SIZE)

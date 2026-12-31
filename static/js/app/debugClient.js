@@ -151,7 +151,7 @@ export class DebugClient {
 			if (this._familyLines) this._familyLines.visible = v;
 		}));
 
-		const intBtn = makeToggle('Interior: Sky Cell', () => this.game.world.useOffsetInteriors !== false, (v) => {
+		const intBtn = makeToggle('Interior: In-Place', () => Boolean(this.game.world.useOffsetInteriors), (v) => {
 			this.game.world.useOffsetInteriors = v;
 			intBtn.textContent = v ? 'Interior: Sky Cell' : 'Interior: In-Place';
 			const cur = this.game.world.activeInterior;
@@ -161,6 +161,7 @@ export class DebugClient {
 				this.game.network.sendInteract(4, CONFIG.NULL_ENTITY, cur.rx, cur.rz, packedIdx);
 			}
 		});
+
 		intBtn.style.gridColumn = 'span 2';
 		btnRow.appendChild(intBtn);
 
@@ -204,6 +205,13 @@ export class DebugClient {
 		// Runtime Float Sliders
 		body.appendChild(this._makeSlider('Move Speed', 0.5, 50.0, 0.5, this.game.moveSpeedMult, (val) => {
 			this.game.moveSpeedMult = val;
+		}));
+
+		body.appendChild(this._makeSlider('Jump Mult', 0.2, 10.0, 0.2, 1.0, (val) => {
+			this.game.physics.jumpMult = val;
+			if (this.game.network.sendDebugSetJumpMult) {
+				this.game.network.sendDebugSetJumpMult(val);
+			}
 		}));
 
 		body.appendChild(this._makeSlider('FOV', 45, 110, 1, this.game.render.camera.fov, (val) => {
@@ -402,7 +410,10 @@ export class DebugClient {
 		const rx = Math.floor(px / 1536.0);
 		const rz = Math.floor(pz / 1536.0);
 		const s = world.getSettlementAtRegion(rx, rz);
-		const settTag = s ? `T${s.tier}${s.isPort ? ' PORT' : ''} (${Math.round(Math.hypot(px - s.cx, pz - s.cz))}m)` : 'Wilderness';
+		// const settTag = s ? `T${s.tier}${s.isPort ? ' PORT' : ''} (${Math.round(Math.hypot(px - s.cx, pz - s.cz))}m)` : 'Wilderness';
+		if (s && !s.name) world.getSettlementLayout(s);
+		const settTag = s ? `${s.name || 'Town'} • T${s.tier}${s.isPort ? ' PORT' : ''} (${Math.round(Math.hypot(px - s.cx, pz - s.cz))}m)` : 'Wilderness';
+
 
 		this.telemetryEl.textContent = [
 			`FPS: ${this.fps} | RTT: ${net.rttMs.toFixed(1)}ms`,
@@ -432,11 +443,21 @@ export class DebugClient {
 		const wy0 = origin.y + world.floatingOrigin[1];
 		const wz0 = origin.z + world.floatingOrigin[2];
 
+		const isLookingAtDoor = (doorX, doorY, doorZ) => {
+			const vx = doorX - wx0;
+			const vy = (doorY + 1.15) - wy0;
+			const vz = doorZ - wz0;
+			const t = vx * dir.x + vy * dir.y + vz * dir.z;
+			if (0.1 >= t || t > 3.6) return false;
+			const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
+			return 0.75 >= perpSq;
+		};
+
 		if (world.activeInterior) {
 			const room = world.activeInterior;
 			const exitX = room.anchorX - Math.sin(room.roomYaw) * room.id;
 			const exitZ = room.anchorZ - Math.cos(room.roomYaw) * room.id;
-			if (3.5 >= Math.hypot(wx0 - exitX, wz0 - exitZ)) {
+			if (isLookingAtDoor(exitX, room.anchorY, exitZ)) {
 				this.inspectorEl.textContent = `[EXIT DOOR] ${room.useOffset ? 'Sky Cell' : 'In-Place'} Interior\nPress [E] to Step Outside`;
 				this.inspectorEl.style.display = 'block';
 				return;
@@ -509,31 +530,22 @@ export class DebugClient {
 		const s = world.getSettlementAtRegion(rx, rz);
 		if (s) {
 			const layout = world.getSettlementLayout(s);
-			for (let bIdx = 0; bIdx < layout.buildings.length; bIdx++) {
-				const b = layout.buildings[bIdx];
-				const doorX = b.x - Math.sin(b.yaw) * b.halfD;
-				const doorZ = b.z - Math.cos(b.yaw) * b.halfD;
-				if (3.5 >= Math.hypot(wx0 - doorX, wz0 - doorZ)) {
-					const meta = this.game.schema.idToMeta[b.aid];
-					this.inspectorEl.textContent = `[DOOR] ${meta ? meta.name : b.shape}\nPress [E] to Enter Interior`;
-					this.inspectorEl.style.display = 'block';
-					return;
-				}
-			}
-
 			for (const sp of (layout.signposts || [])) {
 				const vx = sp.x - wx0;
 				const vy = (sp.y + 1.6) - wy0;
 				const vz = sp.z - wz0;
 				const t = vx * dir.x + vy * dir.y + vz * dir.z;
-				if (0.3 >= t || t > 8.0) continue;
+				if (0.3 >= t || t > 9.0) continue;
 				const perpSq = (vx * vx + vy * vy + vz * vz) - t * t;
 				if (0.45 >= perpSq) {
-					this.inspectorEl.textContent = `[STREET SIGNPOST]\n${sp.name}`;
+					const header = sp.kind === 'town' ? '[TOWN ENTRANCE]' : '[STREET SIGNPOST]';
+					this.inspectorEl.textContent = `${header}\n${sp.name}`;
 					this.inspectorEl.style.display = 'block';
 					return;
 				}
 			}
+
+
 
 			for (let bIdx = 0; bIdx < layout.buildings.length; bIdx++) {
 				const b = layout.buildings[bIdx];
@@ -561,15 +573,13 @@ export class DebugClient {
 
 				const doorX = b.x - sinB * b.halfD;
 				const doorZ = b.z - cosB * b.halfD;
-				if (3.2 >= Math.hypot(wx0 - doorX, wz0 - doorZ)) {
+				if (isLookingAtDoor(doorX, b.y, doorZ)) {
 					const meta = this.game.schema.idToMeta[b.aid];
 					this.inspectorEl.textContent = `[DOOR] ${meta ? meta.name : b.shape}\nPress [E] to Enter Interior`;
 					this.inspectorEl.style.display = 'block';
 					return;
 				}
 			}
-
-
 
 			let bestObj = null;
 			let bestObjDist = 45.0;
